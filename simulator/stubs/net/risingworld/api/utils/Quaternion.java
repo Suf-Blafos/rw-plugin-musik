@@ -1,0 +1,1 @@
+package net.risingworld.api.utils; public class Quaternion { public float x,y,z,w=1; public Quaternion(){} public Quaternion(float x,float y,float z,float w){ this.x=x; this.y=y; this.z=z; this.w=w; } }

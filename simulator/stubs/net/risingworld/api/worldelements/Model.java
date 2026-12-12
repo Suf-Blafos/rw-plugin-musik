@@ -1,0 +1,1 @@
+package net.risingworld.api.worldelements; import net.risingworld.api.assets.*; public class Model extends GameObject { public MeshAsset mesh; public MaterialAsset mat; public Model(MeshAsset m, MaterialAsset a){ mesh=m; mat=a; if (m.cleanup) throw new IllegalStateException("cleanup"); } }

@@ -1,0 +1,1 @@
+package net.risingworld.api.utils; public class Layer { public static final int TERRAIN=8, CONSTRUCTION=13, OBJECT=15, WORLD=10; public static int getBitmask(int... l){ int m=0; for(int x: l) m|=1<<x; return m; } }

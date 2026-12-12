@@ -1,0 +1,1 @@
+package net.risingworld.api.ui.style; public class StyleEnum<T> { public void set(T t){} }

@@ -1,0 +1,1 @@
+package net.risingworld.api.utils; public enum Crosshair { Default, Music }

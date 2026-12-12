@@ -1,0 +1,2 @@
+package net.risingworld.api.ui; public class UIScrollView extends UIElement { public enum ScrollViewMode { Vertical, Horizontal, VerticalAndHorizontal } public enum ScrollerVisibility { Auto, AlwaysVisible, Hidden }
+ public UIScrollView(ScrollViewMode m){} public void setVerticalScrollerVisibility(ScrollerVisibility v){} public void setHorizontalScrollerVisibility(ScrollerVisibility v){} public void setMouseWheelScrollSize(float f){} }

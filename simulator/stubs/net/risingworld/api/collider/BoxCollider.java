@@ -1,0 +1,1 @@
+package net.risingworld.api.collider; public class BoxCollider extends Collider { public float[] v; public BoxCollider(float a,float b,float c,float d,float e,float f){ v=new float[]{a,b,c,d,e,f}; } }

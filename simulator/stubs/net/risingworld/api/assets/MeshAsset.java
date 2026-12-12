@@ -1,0 +1,3 @@
+package net.risingworld.api.assets; public class MeshAsset extends Asset { public int v, n, uv, idx; public boolean uploaded, cleanup;
+ public static MeshAsset create(String name, int vc, int ic){ return new MeshAsset(); } public void addVertex(float x,float y,float z){ v++; } public void addNormal(net.risingworld.api.utils.Vector3f n){ this.n++; } public void addUV(float a,float b){ uv++; }
+ public void addIndices(int... i){ for (int k: i) if (k<0||k>=v) throw new IllegalArgumentException("Index"); idx+=i.length; } public void uploadMeshData(boolean c){ uploaded=true; cleanup=c; if (v!=n||v!=uv) throw new IllegalStateException("Anzahl"); } }

@@ -1,0 +1,1 @@
+package net.risingworld.api.collider; public abstract class Collider {}

@@ -1,0 +1,5 @@
+package net.risingworld.api.worldelements; import net.risingworld.api.utils.*; import net.risingworld.api.collider.Collider;
+public class GameObject { final int id = net.risingworld.api.Sim.nextId++; net.risingworld.api.utils.Crosshair crosshair; public Vector3f pos = new Vector3f(); public Quaternion rot = new Quaternion(); public float scale=1; public Collider collider; public int moves, rots, layer;
+ public int getID(){ return id; } public void setLocalPosition(float x,float y,float z){ pos=new Vector3f(x,y,z); } public void setLocalPosition(Vector3f v){ pos=v; } public void setLocalRotation(Quaternion q){ rot=q; }
+ public void setLocalScale(float a,float b,float c){ scale=a; } public void setCollider(Collider c){ collider=c; } public void setLayer(int l){ layer=l; }
+ public float lastSpeed, lastRotSpeed; public Vector3f lastFrom; public Vector3f getLocalPosition(){ return pos; } public Quaternion getLocalRotation(){ return rot; } public void moveToLocalPosition(Vector3f v, float sp){ lastFrom=pos; pos=v; moves++; lastSpeed=sp; } public void rotateToLocalRotation(Quaternion q, float sp){ rot=q; rots++; lastRotSpeed=sp; } }

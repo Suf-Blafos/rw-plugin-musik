@@ -1,0 +1,221 @@
+MUSIK 1.02 - ANLEITUNG   (English: INSTRUCTIONS.txt)
+by SUF - der Programmcode wurde mit Hilfe von Claude (KI von Anthropic) erstellt
+============================================================
+
+RECHTLICHER HINWEIS / HAFTUNGSAUSSCHLUSS - BITTE ZUERST LESEN
+ - Dieses Plugin ist ein reiner Abspieler. Es enthaelt KEINE Musik.
+ - Welche Musik auf einem Server abgespielt wird, entscheidet allein der Administrator bzw. wer die Musik bereitstellt
+   und abspielt. Die Verantwortung dafuer liegt vollstaendig bei ihm.
+ - Auf Multiplayer-Servern darf nur Musik abgespielt werden, fuer die eine Lizenz vorliegt, die das Abspielen fuer
+   andere Spieler erlaubt.
+ - Mit dem Ablegen von Musik im Ordner music und mit dem Abspielen bestaetigt der Administrator bzw. Spieler, dass er
+   die noetigen Rechte besitzt und die Verantwortung fuer die Wiedergabe uebernimmt.
+ - Der Administrator haftet selbst fuer die auf seinem Server abgespielte Musik.
+ - Jeder Spieler muss das beim ersten Verwenden im Spiel bestaetigen (beim ersten /music bzw. beim ersten F auf
+   eine Anlage). Ohne Bestaetigung ist das Plugin fuer ihn gesperrt. Die Bestaetigungen werden mit Datum und Name
+   in Plugins\Musik\zustimmungen.properties gespeichert.
+ - Der Autor (SUF) stellt nur den Player zur Verfuegung und uebernimmt - soweit gesetzlich zulaessig - keine Haftung
+   fuer die Nutzung des Plugins, insbesondere nicht fuer Rechtsverletzungen durch abgespielte Inhalte. Das Plugin
+   wird ohne Gewaehr bereitgestellt.
+
+NEU IN VERSION 1.02
+ - Hoerweite: Der Radius im Menue stimmt jetzt mit dem ueberein, was man hoert. Bis 60 % des Radius ist die Musik
+   voll laut, am Radius noch gut hoerbar (etwa ein Drittel), danach klingt sie bis zum 1,5-fachen Radius aus.
+   Vorher war sie schon ab etwa der Haelfte des Radius kaum noch zu hoeren.
+ - Kein abruptes Liedende mehr: Am Ende eines Titels wird der Ton ueber ca. 4 Sekunden ausgeblendet, erst danach
+   startet der naechste Titel. Hintergrund: Beim Spieler beginnt ein Lied wegen Laden und Puffern etwas spaeter, als
+   das Plugin es startet. Bisher wurde deshalb manchmal das Ende abgeschnitten. "Weiter" und "Stopp" wirken weiterhin
+   sofort.
+ - Zwei neue Geraete:
+   Spieluhr: edles Kaestchen aus dunklem, fein gemasertem Holz mit Goldintarsien und Goldleisten, innen roter Samt.
+   Beim Abspielen klappt der Deckel auf, die Ballerina faehrt aus einer Oeffnung im Boden hoch und dreht sich, Spielwalze
+   und Aufziehschluessel drehen sich mit, und innen leuchtet ein dezentes Licht.
+   Orgel: barocke Kabinettorgel aus dunklem Holz mit Gold (als "Orgel Holz" auch ganz in Holz wie ein Klavier; Holztextur "Wood027" von ambientCG, CC0: https://ambientcg.com/a/Wood027), polierte Zinnpfeifen, zwei Manuale, Pedal und Notenpult.
+   Beim Abspielen bewegen sich die Tasten, als wuerde jemand spielen, und eine Messing-Notenleuchte beleuchtet
+   Noten, Tasten und Front dezent. Eine Bank gibt es bewusst nicht, die kann man passend selbst bauen.
+ - Drehende Teile laufen jetzt gleichmaessig ohne Ruckeln (Ballerina, Jukebox-Teller mit Etikett, Plattenteller
+   der alten Stereoanlage).
+ - Foto-Holztexturen (ambientCG, CC0/gemeinfrei): "Wood027" fuer Orgel Holz, Jukebox, beide Stereoanlagen
+   (https://ambientcg.com/a/Wood027), "Wood007" mit kraeftiger Maserung fuer das alte Radio, fast schwarz eingefaerbt fuer Spieluhr und Orgel
+   (https://ambientcg.com/a/Wood007).
+ - Gold-/Messingteile (altes Radio, Schalttafel, Spieluhr, Orgel) mit der matten Goldtextur "Metal048C" von ambientCG
+   (CC0/gemeinfrei, https://ambientcg.com/a/Metal048C).
+ - Chrom- und Aluteile (z. B. Jukebox, Radio, Stereoanlagen, PA-Anlage, TV) mit der Metalltextur "Metal061B" von
+   ambientCG (CC0/gemeinfrei, https://ambientcg.com/a/Metal061B).
+
+NEU IN VERSION 1.01
+ - Player-Fenster: F auf eine Anlage oeffnet ein Fenster mit Playlists, Titelliste (Scrollbalken), "Jetzt laeuft"
+   mit vollem Titel, Interpret und Liedlaenge, Bedienknoepfen und Lautstaerke. Das alte Radialmenue zum Abspielen
+   entfaellt; abgeschnittene Titel in der Mitte des Radialmenues gibt es nicht mehr.
+ - Playlists: Unterordner im Ordner music werden automatisch Playlists. "Alle Titel" gibt es immer.
+ - Neue Wiedergabe-Modi: Playlist endlos, Song endlos, Song einmal, Playlist einmal, Zufall.
+ - "Verwaltung der Anlage" (Knopf im Player-Fenster): Radialmenue mit Radius, Nutzungsrechten, Anlage bearbeiten,
+   Uebersicht der Anlagen und Plugin-Einstellungen. Abbrechen/Zurueck fuehrt wieder in dieses Menue.
+ - Jukebox: waehrend des Plattenwechsels zeigt das Fenster "CHANGING RECORD ...".
+ - Drei neue Geraete: Lautsprecher (schwarze Standbox mit blauer LED-Leiste), Trichterlautsprecher (alt und rostig,
+   fuer Wand oder Mast, mit rotem Kontrolllicht, optional blecherner Klang) und TV (grosser Bildschirm mit
+   laufendem Titel und den naechsten 5 Titeln).
+ - Wanddisplay: ohne Fortschrittspunkt, zeigt stattdessen die Liedlaenge.
+
+UPDATE (von 1.0 oder 1.01)
+ - Spiel bzw. Server stoppen, Musik.jar, models\ und icons\ ersetzen, Server starten. Anlagen, Musik, Einstellungen
+   und Bestaetigungen bleiben erhalten. Vorhandene Anlagen funktionieren unveraendert weiter.
+
+WAS IST DAS?
+ Musikanlagen fuer Rising World: Stereoanlage, PA-Anlage, Lautsprecher (Standbox), kleine Lautsprecher,
+ Trichterlautsprecher, alte Stereoanlage (mit Plattenspieler), altes Radio, Wanddisplay, Schalttafel, TV, Jukebox,
+ Spieluhr und Orgel.
+ Anlage anschauen und F druecken: das Player-Fenster mit Playlists, Titelliste, "Jetzt laeuft", Liedlaenge,
+ Wiedergabe-Modi und Lautstaerke. Die Musik hoert nur, wer in der Naehe ist. Solange man eine laufende Anlage hoert,
+ ist die Spielmusik aus (Schritte, Wind, Tiere usw. bleiben).
+
+INSTALLATION
+ Einzelspieler/Host: Spiel beenden, Ordner "Musik" nach ...\RisingWorld\Plugins\ kopieren, sodass
+                     ...\RisingWorld\Plugins\Musik\Musik.jar entsteht. Spiel starten.
+ Server:             Server stoppen, Ordner "Musik" in den Plugins-Ordner des Servers kopieren, Server starten.
+ Update:             Musik.jar, models\ und icons\ ersetzen. stations\, music\ (mit allen Unterordnern),
+                     settings.properties und zustimmungen.properties behalten (Anlagen, Musik und Playlists,
+                     Einstellungen, Bestaetigungen der Spieler).
+ Nach einem Update:  Server lieber neu starten als "refreshplugins" (sonst koennen offene Fenster leere
+                     "null"-Texte zeigen).
+
+SCHNELLSTART
+ 1. /music im Chat (oder F auf eine Anlage > "Verwaltung der Anlage" > "Uebersicht der Anlagen") > "Neue Anlage".
+ 2. Die Anlage erscheint am Fadenkreuz. Mit < > das Geraet waehlen, mit den Pfeiltasten verschieben
+    (Bild auf/ab = Hoehe), drehen, Groesse, Hoerradius, Lautstaerke einstellen > "Speichern".
+ 3. Anlage anschauen, F druecken: das Player-Fenster geht auf > Abspielen. Nochmal F oder X schliesst es.
+ Wandgeraete (Wanddisplay, Schalttafel, Trichterlautsprecher, TV): Fadenkreuz auf eine Wand richten, im Editor
+ "Ans Fadenkreuz" druecken.
+ Masse: 1 m = 2 Bloecke. Groesse im Editor 30 % bis 400 %.
+
+DIE GERAETE (Animationen nur waehrend Musik laeuft, ausser der Antenne)
+ Stereoanlage          blaue Spektrum-Anzeige, Leuchtring am Knopf leuchtet                        (Grundgroesse 160 %)
+ PA-Anlage             Mischpult: LEDs leuchten, Lichtband wechselt alle 10 s die Farbe; Boxen zum Publikum,
+                       der DJ steht vorne am Mischpult                                               (190 %)
+ Lautsprecher          Standbox aus schwarz gebeizter Esche, Hochtoener und zwei Tieftoener; die Membranen
+                       pumpen, die LED-Leiste unten leuchtet blau                                     (200 %)
+ Lautsprecher klein    Membranen pumpen, LED leuchtet                                                (250 %)
+ Trichterlautsprecher  alter, rostiger Blechtrichter fuer Wand oder Mast, leicht nach unten geneigt; rotes
+                       Kontrolllicht auf der Wandtafel glimmt bei Musik. Blecherner Klang: siehe MUSIK  (100 %)
+ Stereoanlage alt      Tonarm schwenkt auf die Platte, Teller dreht sich, VU-Zeiger schwingen,
+                       Senderskala leuchtet                                                          (130 %)
+ Radio alt             Antenne faehrt mit F / beim Abspielen aus und bei Stopp ein; Glasskala leuchtet;
+                       magisches Auge leuchtet                                                       (150 %)
+ Wanddisplay           Titel, Interpret und Laenge                                                   (100 %)
+ Schalttafel           zweizeiliges LCD (Titel / Interpret), lange Texte laufen durch;
+                       Knoepfe und VU-Meter leuchten, VU-Zeiger schwingen                            (100 %)
+ TV                    grosser Flachbildschirm fuer die Wand: Playlist, laufender Titel, Interpret und die
+                       naechsten 5 Titel mit Laenge. Das Bild wird nur beim Titelwechsel neu erzeugt.
+                       Zwei Kontroll-LEDs unten                                                       (150 %)
+ Jukebox               Regal mit 16 Singles, Portalarm, Titelkarte, Farbbogen, Innenbeleuchtung      (200 %)
+                       Farbbogen (ganzer Bogen eine Farbe): steht etwa 10 s, blendet dann in 3 s weich ueber.
+                       Bei jedem Titelwechsel: Tonarm hebt ab, der Arm stellt die Platte hochkant in ihr Fach,
+                       holt eine andere, legt sie auf, der Tonarm setzt auf - dann startet das Lied (ca. 7,5 s).
+ Spieluhr              Kaestchen aus dunklem Edelholz mit Gold, roter Samt; Deckel klappt auf, Ballerina
+                       faehrt hoch und dreht sich, Walze und Schluessel drehen mit, dezentes Licht   (300 %)
+ Orgel / Orgel Holz    barocke Kabinettorgel in Kirchengroesse (dunkles Holz mit Gold oder Mahagoni); Tasten bewegen sich wie beim
+                       Spielen, Notenleuchte leuchtet bei Musik; ohne Bank (selbst bauen)            (190 %)
+
+DAS PLAYER-FENSTER (F auf eine Anlage)
+ Links:      Playlists ("Alle Titel" und die Unterordner von music) und "Musik neu einlesen" (hoechstens alle 10 s)
+ Mitte:      Titelliste der gewaehlten Playlist; Klick auf einen Titel spielt ihn, der laufende ist markiert
+ Unten:      "Jetzt laeuft" mit vollem Titel, Interpret und Liedlaenge, Zurueck, Abspielen/Pause,
+             Stopp, Weiter, Lautstaerke - und +
+ Modi:       Playlist endlos | Song endlos | Song einmal (dann Stopp) | Playlist einmal (dann Stopp) | Zufall
+ Jukebox:    waehrend des Plattenwechsels steht dort "Changing record ..."
+ Oben:       "Verwaltung der Anlage" (nur Besitzer und Admin), X schliesst das Fenster
+ Haben mehrere Spieler das Fenster derselben Anlage offen, sehen alle jede Aenderung sofort.
+ Lange Listen haben einen Scrollbalken (Mausrad). Falls das Scrollen nicht klappt: scrollLists=false (Blaettern).
+
+VERWALTUNG DER ANLAGE (Knopf im Player-Fenster, Radialmenue, nur Besitzer und Admin)
+ Radius + / Radius -
+ Nutzungsrechte: Nur ich / Alle    "Alle" = jeder Spieler, auch Besucher, darf die Anlage bedienen
+ Anlage bearbeiten                 Editor fuer genau diese Anlage (Position, Drehung, Geraet, Groesse, Radius, Lautstaerke)
+ Uebersicht der Anlagen            wer /music nutzen darf: alle eigenen Anlagen, neue Anlage, Musikliste
+ Plugin-Einstellungen              nur Admin: Einstellungen fuer alle Anlagen
+ Zurueck zum Player
+
+WER DARF WAS?
+ - Admins: alles, beliebig viele Anlagen. Musik in den Ordner legen kann nur der Admin.
+ - Erlaubte Spieler (/music > Einstellungen > Erlauben): bis zu 3 Anlagen (einstellbar).
+ - Bedienen: Besitzer und Admins; mit "Fuer alle" freigegeben: jeder Spieler.
+
+MUSIK UND PLAYLISTS (nur durch den Admin)
+ - MP3-Dateien kommen in den Ordner Plugins\Musik\music.
+ - Playlists: Jeder Unterordner von music ist eine Playlist, z. B. music\Party-Abend\ -> Playlist "Party-Abend".
+   Nur eine Ebene (Unterordner in Unterordnern zaehlen nicht). Wer keine Playlists will, legt alles direkt in music.
+ - "Alle Titel" gibt es immer: alle MP3s aus music und allen Unterordnern (dasselbe Lied nur einmal).
+ - Reihenfolge in einer Playlist: nach Dateiname. Fuer eine feste Reihenfolge Nummern davor setzen:
+   "01 - Titel (Interpret).mp3", "02 - ..." (die Nummer wird nicht angezeigt).
+ - Soll ein Lied in mehreren Playlists vorkommen, die Datei in jeden Ordner kopieren (die Spieler laden jede Kopie
+   einmal herunter).
+ - Neue Musik: MP3 ablegen, dann im Player-Fenster "Musik neu einlesen". Kein Neustart noetig.
+ - Titel entfernen: Datei loeschen und neu einlesen. Anlagen, die ihn spielen, springen zum naechsten Titel.
+ - Ordner umbenannt oder geloescht: Anlagen mit dieser Playlist spielen "Alle Titel".
+ - Keine Obergrenze. Ein Titel wird erst geladen, wenn er gespielt wird, und nach 10 Minuten ohne Nutzung
+   freigegeben. Jeder Spieler laedt ein Lied beim ersten Hoeren einmal herunter (etwa 5 MB); das Spiel merkt es sich.
+ - Blecherner Klang fuer den Trichterlautsprecher (freiwillig): Eine bearbeitete Kopie mit " [Trichter]" am Ende
+   des Namens in denselben Ordner legen, z. B. "Sommerwind (Die Testband) [Trichter].mp3" neben
+   "Sommerwind (Die Testband).mp3". Der Trichterlautsprecher spielt dann die Kopie, alle anderen Anlagen das
+   Original. Ohne Kopie spielt er das Original. Die Kopie erscheint nicht als eigener Titel.
+   So geht es z. B. mit Audacity: Effekt > Filter > Hochpass (ca. 300 Hz) und Tiefpass (ca. 3000 Hz), dazu etwas
+   Verzerrung, als MP3 exportieren.
+ - Spieler koennen keine Musik hochladen. Nur Musik verwenden, deren Lizenz das Abspielen fuer andere erlaubt.
+ - music\laengen.properties merkt sich die Liedlaengen (wird automatisch erstellt und aufgeraeumt).
+
+DATEINAMEN - so benennst du die MP3-Dateien am besten
+ Empfohlenes Schema:   Titel (Interpret).mp3
+ Beispiele:            Sommerwind (Die Testband).mp3
+                       Epic Cinematic Trailer (paulyudin).mp3
+                       Song mit Klammern (Remix) (Interpret).mp3   ->  Titel "Song mit Klammern (Remix)"
+ Regeln:
+ - Der Interpret steht in der LETZTEN Klammer am Ende. Alles davor ist der Titel.
+ - Leerzeichen, Gross-/Kleinschreibung und Umlaute sind erlaubt. Unterstriche werden zu Leerzeichen.
+ - Die Pixabay-Nummer am Ende (z. B. "-583433") weglassen.
+ - Kurz halten: Jukebox-Karte etwa 40 Zeichen, Schalttafel 20 Zeichen je Zeile (laengere Texte laufen durch).
+ - Ebenfalls erkannt:  Interpret - Titel.mp3   (Leerzeichen um den Bindestrich).
+ - Vorrang haben MP3-Tags (Windows: Rechtsklick > Eigenschaften > Details > Titel, Mitwirkende Interpreten).
+   Pixabay-Dateien haben meist keine. Ohne Tags und ohne Schema ist der ganze Dateiname der Titel.
+ - Nummer fuer die Reihenfolge davor: "01 - Titel (Interpret).mp3" (auch "1. ", "01 " oder "01_").
+ - Nach dem Umbenennen: F auf eine Anlage > "Musik neu einlesen".
+
+WIEDERGABE
+ - Die Musik spielt nur fuer Spieler im Hoerradius; wer dazukommt, steigt an der aktuellen Stelle ein.
+ - Radius = bis hier gut hoerbar: voll laut bis 60 % des Radius, am Radius noch etwa ein Drittel so laut, still erst
+   beim 1,5-fachen Radius (Radius 20 m: voll laut bis 12 m, still bei 30 m). 1 m = 2 Bloecke.
+ - Bis 25 m hinter dem Ausklingen laeuft die Musik unhoerbar weiter, damit sie beim Zurueckkommen nahtlos weiterspielt.
+ - Am Ende eines Titels blendet der Ton ca. 4 Sekunden aus, dann folgt der naechste Titel.
+ - Ist niemand in der Naehe, haelt die Anlage an und spielt weiter, sobald jemand kommt.
+ - Der Zustand (laeuft, Titel, Position) bleibt ueber einen Neustart erhalten.
+
+EINSTELLUNGEN (F > Verwaltung der Anlage > Plugin-Einstellungen bzw. /music > Einstellungen, oder settings.properties
+bei gestopptem Server)
+ maxPerPlayer=3            Anlagen pro erlaubtem Spieler
+ allowAll=false            true = jeder Spieler darf Anlagen aufstellen
+ minRadius=3, maxRadius=60, defaultRadius=20, defaultVolume=0.8
+ stopGameMusic=true        Spielmusik aus, solange man eine laufende Anlage hoert
+ animations=true           alle Animationen an/aus
+ animRange=30              bis zu dieser Entfernung (m) werden Animationen gezeigt
+ animInterval=0.25         Takt der Bewegungen (Sekunden)
+ matAnimInterval=0.5       Takt der Lichter (Sekunden)
+ viewRange=100             Sichtweite der Anlagen (m)
+ keepRange=25              so weit hinter dem Ausklingen (1,5 x Radius) laeuft die Musik unhoerbar weiter
+ seekDelay=1.0             Sekunden bis zum Sprung an die aktuelle Stelle fuer spaet Dazukommende
+ lightIntensity=1.0        Innenbeleuchtung der Jukebox (0 = aus, 2 = doppelt)
+ scale.<Modell>=...        Grundgroesse je Modell beim Aufstellen (z. B. scale.Jukebox=2.0, scale.TV=1.5)
+ scrollLists=true          Listen im Player-Fenster mit Scrollbalken; false = Blaettern mit Pfeilknoepfen
+ keyFallback=true, interactDistance=5, mirrorX=true, streamMusic=true, crosshairIcon=true, colliderLayer=-1
+ Hinweis: Jede Lichtaenderung ist ein kleines Netzwerkpaket ("REFRESH ASSET" im Server-Log). Waehrend des
+ Spielens aendern sich nur Jukebox-Bogen (ca. 28/Minute), PA-Lichtband (ca. 6/Minute),
+ die Schalttafel-Laufschrift sowie Wanddisplay und TV beim Titelwechsel. Das Player-Fenster erzeugt keine
+ solchen Meldungen (es geht nur an den Spieler, der es offen hat). Bewegungen (Teller, Arme, Zeiger, Balken) erzeugen keine solchen Meldungen.
+
+WENN ES NICHT FUNKTIONIERT
+ - Einzelspieler-Log: %USERPROFILE%\AppData\LocalLow\JIW-Games\Rising World\Player.log
+   Server: Log des Servers. Nach "Musik" und "PluginException" suchen.
+ - Fehlen nach einem Update ALLE Plugins: Plugin-Ordner pruefen (Musik.jar direkt in Plugins\Musik\).
+ - Anlage nach dem Loeschen noch sichtbar: neu einloggen.
+
+MUSIK IM PAKET
+ Keine. Die Pixabay-Lizenz verbietet, Musik unveraendert als eigene Datei weiterzugeben ("Standalone").
+ Bitte die Musik selbst herunterladen (z. B. https://pixabay.com/music) und in den Ordner music legen.

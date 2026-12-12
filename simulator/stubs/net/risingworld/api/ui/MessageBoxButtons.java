@@ -1,0 +1,1 @@
+package net.risingworld.api.ui; public enum MessageBoxButtons { Ok, Yes_No, Accept_Decline }

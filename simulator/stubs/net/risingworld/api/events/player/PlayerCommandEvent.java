@@ -1,0 +1,1 @@
+package net.risingworld.api.events.player; import net.risingworld.api.objects.Player; public class PlayerCommandEvent extends PlayerEvent { String c; public PlayerCommandEvent(Player p, String c){ this.p=p; this.c=c; } public String getCommand(){ return c; } }

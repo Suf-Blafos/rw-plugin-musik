@@ -1,0 +1,1 @@
+package net.risingworld.api.ui.style; public enum TextAnchor { MiddleLeft, MiddleCenter, MiddleRight }

@@ -1,0 +1,1 @@
+package net.risingworld.api.utils; public class Vector3f { public float x,y,z; public Vector3f(){} public Vector3f(float x,float y,float z){ this.x=x; this.y=y; this.z=z; } public String toString(){ return String.format("(%.2f %.2f %.2f)",x,y,z);}  public float distance(Vector3f o){ float dx=x-o.x, dy=y-o.y, dz=z-o.z; return (float)Math.sqrt(dx*dx+dy*dy+dz*dz); } }

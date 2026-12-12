@@ -1,0 +1,220 @@
+MUSIK 1.02 - INSTRUCTIONS   (Deutsch: ANLEITUNG.txt)
+by SUF - the program code was created with the help of Claude (AI by Anthropic)
+============================================================
+
+LEGAL NOTICE / DISCLAIMER - PLEASE READ FIRST
+ - This plugin is a player only. It contains NO music.
+ - Which music is played on a server is decided solely by the administrator or whoever provides and plays the music.
+   The full responsibility for it lies with them.
+ - On multiplayer servers only music may be played for which a licence exists that allows playing it to other
+   players.
+ - By putting music into the music folder and by playing it, the administrator or player confirms that they hold the
+   necessary rights and take responsibility for playing it.
+ - The administrator is liable for the music played on their server.
+ - Every player has to confirm this in game on first use (first /music or first F on a station). Without
+   confirmation the plugin stays locked for them. Confirmations are stored with date and name in
+   Plugins\Musik\zustimmungen.properties.
+ - The author (SUF) only provides the player and accepts - to the extent permitted by law - no liability for the use
+   of the plugin, in particular not for infringements caused by played content. The plugin is provided "as is",
+   without warranty.
+
+NEW IN VERSION 1.02
+ - Hearing range: the radius in the menu now matches what you hear. The music is at full volume up to 60 % of the
+   radius, still clearly audible at the radius (about one third), then it fades out up to 1.5 times the radius.
+   Before, it was barely audible from about half the radius on.
+ - No more abrupt song endings: at the end of a track the sound fades out over about 4 seconds, and only then does
+   the next track start. Background: for the player, a song starts slightly later than the plugin starts it (loading
+   and buffering), so the end was sometimes cut off. "Next" and "Stop" still act immediately.
+ - Two new devices:
+   Music box: an elegant box of dark, finely grained wood with gold inlays and gold mouldings, red velvet inside.
+   While playing, the lid opens, the ballerina rises from an opening in the floor and turns, the music cylinder and winding key turn too, and a
+   soft light glows inside.
+   Organ: a baroque cabinet organ of dark wood and gold (as "Organ (wood)" also all in wood like a piano; wood texture "Wood027" from ambientCG, CC0: https://ambientcg.com/a/Wood027) with polished tin pipes, two manuals, pedals and a music desk.
+   While playing, the keys move as if someone were playing, and a brass music-desk lamp gently lights the music,
+   keys and front. There is deliberately no bench - build a matching one yourself.
+ - Turning parts now run smoothly without jerking (ballerina, jukebox platter with label, platter of the vintage
+   stereo).
+ - Photo wood textures (ambientCG, CC0/public domain): "Wood027" for the wooden organ, jukebox and both stereos
+   (https://ambientcg.com/a/Wood027), "Wood007" with strong grain for the vintage radio, tinted almost black for the music box and organ
+   (https://ambientcg.com/a/Wood007).
+ - Gold/brass parts (vintage radio, switch panel, music box, organ) use the matte gold texture "Metal048C" from ambientCG
+   (CC0/public domain, https://ambientcg.com/a/Metal048C).
+ - Chrome and aluminium parts (e.g. jukebox, radio, stereos, PA system, TV) use the metal texture "Metal061B" from
+   ambientCG (CC0/public domain, https://ambientcg.com/a/Metal061B).
+
+NEW IN VERSION 1.01
+ - Player window: F on a station opens a window with playlists, track list (scroll bar), "Now playing" with full
+   title, artist and duration, control buttons and volume. The old radial menu for playing is gone; no more
+   truncated titles in the middle of the radial menu.
+ - Playlists: subfolders of the music folder automatically become playlists. "All tracks" always exists.
+ - New play modes: repeat playlist, repeat song, song once, playlist once, shuffle.
+ - "Station management" (button in the player window): radial menu with radius, usage rights, edit station,
+   station overview and plugin settings. Cancel/Back returns to this menu.
+ - Jukebox: while the record is being changed the window shows "CHANGING RECORD ...".
+ - Three new devices: speaker (black floor-standing box with blue LED strip), horn speaker (old and rusty, for a
+   wall or mast, with red pilot light, optional tinny sound) and TV (large screen with the current title and the
+   next 5 tracks).
+ - Wall display: no progress dot any more, shows the duration instead.
+
+UPDATE (from 1.0 or 1.01)
+ - Stop the game or server, replace Musik.jar, models\ and icons\, start the server. Stations, music, settings and
+   confirmations are kept. Existing stations keep working unchanged.
+
+WHAT IS IT?
+ Music stations for Rising World: stereo system, PA system, speaker (floor-standing), small speakers, horn speaker,
+ vintage stereo (with record player), vintage radio, wall display, switch panel, TV, jukebox, music box and organ.
+ Look at a station and press F: the player window with playlists, track list, "Now playing", duration, play modes
+ and volume. Only
+ players nearby hear the music. While you listen to a playing station, the game music is off (footsteps, wind,
+ animals etc. remain).
+
+INSTALLATION
+ Single player/host: quit the game, copy the "Musik" folder into ...\RisingWorld\Plugins\ so that you get
+                     ...\RisingWorld\Plugins\Musik\Musik.jar. Start the game.
+ Server:             stop the server, copy the "Musik" folder into the server's Plugins folder, start the server.
+ Update:             replace Musik.jar, models\ and icons\. Keep stations\, music\ (with all subfolders),
+                     settings.properties and zustimmungen.properties (stations, music and playlists, settings,
+                     players' confirmations).
+ After an update:    better restart the server than use "refreshplugins" (open windows may show "null" texts).
+
+QUICK START
+ 1. Type /music in the chat (or F on a station > "Station management" > "Station overview") > "New station".
+ 2. The station appears at the crosshair. Choose the device with < >, move it with the arrow keys
+    (page up/down = height), rotate, set size, hearing radius and volume > "Save".
+ 3. Look at the station and press F: the player window opens > Play. F again or X closes it.
+ Wall devices (wall display, switch panel, horn speaker, TV): aim the crosshair at a wall, press "To crosshair" in
+ the editor.
+ Sizes: 1 m = 2 blocks. Size in the editor 30 % to 400 %.
+
+DEVICES (animations only while music plays, except the antenna)
+ Stereo system     blue spectrum display, glowing light ring on the knob                      (default size 160 %)
+ PA system         mixer: LEDs glow, light strip changes colour every 10 s; speakers face the audience,
+                   the DJ stands at the mixer on the front side                                (190 %)
+ Speaker           floor-standing box in black stained ash, tweeter and two woofers; the cones
+                   pump, the LED strip at the bottom glows blue                                (200 %)
+ Small speakers    pumping cones, glowing LED                                                  (250 %)
+ Horn speaker      old, rusty sheet-metal horn for a wall or mast, tilted slightly down; red pilot light on the
+                   wall plate glows while music plays. Tinny sound: see MUSIC                  (100 %)
+ Vintage stereo    tone arm swings onto the record, platter turns, VU needles swing,
+                   tuning scale glows                                                          (130 %)
+ Vintage radio     antenna extends with F / while playing and retracts on stop; dial glows;
+                   magic eye glows                                                             (150 %)
+ Wall display      title, artist and length                                                    (100 %)
+ Switch panel      two-line LCD (title / artist), long texts scroll; buttons and VU meters glow,
+                   VU needles swing                                                        (100 %)
+ TV                large flat screen for the wall: playlist, current title, artist and the next 5 tracks with
+                   lengths. The picture is only redrawn on a track change. Two pilot LEDs at the
+                   bottom                                                                      (150 %)
+ Jukebox           rack with 16 singles, gantry arm, title card, colour arch, interior light    (200 %)
+                   Colour arch (whole arch one colour): stays about 10 s, then fades smoothly in 3 s.
+                   On every track change: the tone arm lifts, the arm puts the record on edge into its slot,
+                   fetches another one, places it on the turntable, the tone arm drops - then the song starts
+                   (about 7.5 s).
+ Music box         box of dark fine wood with gold, red velvet; the lid opens, the ballerina rises and turns,
+                   cylinder and key turn too, soft light inside                                (300 %)
+ Organ / Organ (wood) baroque cabinet organ in church size (dark wood with gold, or mahogany); keys move as if played, two
+                   desk lamp glows while music plays; no bench (build your own)                (190 %)
+
+PLAYER WINDOW (F on a station)
+ Left:       playlists ("All tracks" and the subfolders of music) and "Rescan music" (at most every 10 s)
+ Middle:     track list of the selected playlist; click a track to play it, the current one is highlighted
+ Bottom:     "Now playing" with full title, artist and duration, Previous, Play/Pause, Stop, Next,
+             volume - and +
+ Modes:      Repeat playlist | Repeat song | Song once (then stop) | Playlist once (then stop) | Shuffle
+ Jukebox:    while the record is being changed it shows "Changing record ..."
+ Top:        "Station management" (owner and admin only), X closes the window
+ If several players have the window of the same station open, everyone sees every change immediately.
+ Long lists have a scroll bar (mouse wheel). If scrolling does not work: scrollLists=false (pages).
+
+STATION MANAGEMENT (button in the player window, radial menu, owner and admin only)
+ Radius + / Radius -
+ Usage rights: only me / everyone  "everyone" = every player, including visitors, may operate the station
+ Edit station                      editor for exactly this station (position, rotation, device, size, radius, volume)
+ Station overview                  players allowed to use /music: all their stations, new station, music list
+ Plugin settings                   admin only: settings for all stations
+ Back to player
+
+PERMISSIONS
+ - Admins: everything, unlimited stations. Only the admin can put music files into the folder.
+ - Allowed players (/music > Settings > Allow): up to 3 stations (adjustable).
+ - Operating a station: owner and admins; when "Shared": every player.
+
+MUSIC AND PLAYLISTS (admin only)
+ - MP3 files go into the folder Plugins\Musik\music.
+ - Playlists: every subfolder of music is a playlist, e.g. music\Party Night\ -> playlist "Party Night".
+   One level only (subfolders inside subfolders do not count). If you do not want playlists, put everything
+   directly into music.
+ - "All tracks" always exists: all MP3s from music and all subfolders (the same song only once).
+ - Order within a playlist: by file name. For a fixed order put numbers in front:
+   "01 - Title (Artist).mp3", "02 - ..." (the number is not shown).
+ - If a song should be in several playlists, copy the file into each folder (players download each copy once).
+ - New music: put the MP3 into the folder, then "Rescan music" in the player window. No restart needed.
+ - Removing a track: delete the file and rescan. Stations playing it skip to the next track.
+ - Folder renamed or deleted: stations using that playlist play "All tracks".
+ - No limit. A track is only loaded when it is played and released after 10 minutes without use. Every player
+   downloads a song once when hearing it for the first time (about 5 MB); the game caches it.
+ - Tinny sound for the horn speaker (optional): put an edited copy with " [Trichter]" at the end of the name into
+   the same folder, e.g. "Summer Breeze (The Test Band) [Trichter].mp3" next to "Summer Breeze (The Test Band).mp3".
+   The horn speaker then plays the copy, all other stations the original. Without a copy it plays the original.
+   The copy does not show up as a separate track.
+   For example with Audacity: Effect > Filter > high-pass (about 300 Hz) and low-pass (about 3000 Hz), plus a little
+   distortion, export as MP3.
+ - Players cannot upload music. Only use music whose licence allows playing it to other players.
+ - music\laengen.properties stores the song lengths (created and cleaned up automatically).
+
+FILE NAMES - how to name your MP3 files
+ Recommended scheme:   Title (Artist).mp3
+ Examples:             Summer Breeze (The Test Band).mp3
+                       Epic Cinematic Trailer (paulyudin).mp3
+                       Song with brackets (Remix) (Artist).mp3   ->  title "Song with brackets (Remix)"
+ Rules:
+ - The artist is in the LAST pair of brackets at the end. Everything before it is the title.
+ - Spaces, capitals and umlauts are fine. Underscores become spaces.
+ - Leave out the Pixabay number at the end (e.g. "-583433").
+ - Keep it short: jukebox card about 40 characters, switch panel 20 per line (longer text scrolls).
+ - Also recognised:  Artist - Title.mp3   (spaces around the hyphen).
+ - MP3 tags take priority (Windows: right click > Properties > Details > Title, Contributing artists).
+   Pixabay files usually have none. Without tags and without a scheme the whole file name is the title.
+ - Number for the order in front: "01 - Title (Artist).mp3" (also "1. ", "01 " or "01_").
+ - After renaming: F on a station > "Rescan music".
+
+PLAYBACK
+ - Music only plays for players within the hearing radius; players who arrive later join at the current position.
+ - Radius = clearly audible up to here: full volume up to 60 % of the radius, still about one third as loud at the
+   radius, silent only at 1.5 times the radius (radius 20 m: full volume up to 12 m, silent at 30 m). 1 m = 2 blocks.
+ - Up to 25 m beyond the fade-out the music keeps running silently, so it continues seamlessly when you come back.
+ - At the end of a track the sound fades out for about 4 seconds, then the next track follows.
+ - With nobody nearby the station pauses and continues when someone arrives.
+ - The state (playing, track, position) is kept across restarts.
+
+SETTINGS (F > Station management > Plugin settings or /music > Settings, or settings.properties while the server
+is stopped)
+ maxPerPlayer=3            stations per allowed player
+ allowAll=false            true = every player may place stations
+ minRadius=3, maxRadius=60, defaultRadius=20, defaultVolume=0.8
+ stopGameMusic=true        game music off while you hear a playing station
+ animations=true           all animations on/off
+ animRange=30              animations are shown up to this distance (m)
+ animInterval=0.25         movement tick (seconds)
+ matAnimInterval=0.5       light tick (seconds)
+ viewRange=100             view distance of the stations (m)
+ keepRange=25              music keeps running silently this far beyond the fade-out (1.5 x radius)
+ seekDelay=1.0             seconds until late listeners jump to the current position
+ lightIntensity=1.0        jukebox interior light (0 = off, 2 = double)
+ scale.<Model>=...         default size per model when placing (e.g. scale.Jukebox=2.0, scale.TV=1.5)
+ scrollLists=true          lists in the player window with scroll bars; false = pages with arrow buttons
+ keyFallback=true, interactDistance=5, mirrorX=true, streamMusic=true, crosshairIcon=true, colliderLayer=-1
+ Note: every light change is a small network packet ("REFRESH ASSET" in the server log). While playing only the
+ jukebox arch (about 28/minute), the PA light strip (about 6/minute), the switch panel ticker and the wall
+ display and TV on a track change. The player window creates no such messages (it only goes to the player who
+ has it open). Movements (platters, arms, needles, bars) do not create such messages.
+
+IF SOMETHING DOES NOT WORK
+ - Single player log: %USERPROFILE%\AppData\LocalLow\JIW-Games\Rising World\Player.log
+   Server: the server log. Search for "Musik" and "PluginException".
+ - If ALL plugins are missing after an update: check the folder (Musik.jar directly in Plugins\Musik\).
+ - Station still visible after deleting it: log in again.
+
+MUSIC INCLUDED
+ None. The Pixabay licence does not allow passing on music files unchanged ("standalone").
+ Please download music yourself (e.g. https://pixabay.com/music) and put it into the music folder.

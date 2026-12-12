@@ -1,0 +1,1 @@
+package net.risingworld.api.events.player; import net.risingworld.api.objects.Player; public class PlayerDisconnectEvent extends PlayerEvent { public PlayerDisconnectEvent(Player p){ this.p=p; } }

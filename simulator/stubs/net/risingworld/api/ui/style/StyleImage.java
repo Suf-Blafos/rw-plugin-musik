@@ -1,0 +1,1 @@
+package net.risingworld.api.ui.style; public class StyleImage { public void set(net.risingworld.api.assets.TextureAsset t){} }

@@ -1,0 +1,2 @@
+package net.risingworld.api.assets; public abstract class Asset { boolean disposed; String path; public Asset(){ net.risingworld.api.Sim.assets++; }
+ public boolean isDisposed(){ return disposed; } public boolean dispose(){ if (!disposed) net.risingworld.api.Sim.disposed++; disposed=true; return true; } public String getPath(){ return path; } }

@@ -1,0 +1,5 @@
+package net.risingworld.api.objects; import net.risingworld.api.callbacks.Callback; import net.risingworld.api.events.player.ui.PlayerFileUploadEvent;
+public class ClientFile { public java.io.File src; public Player p; public ClientFile(Player p, java.io.File src){ this.p=p; this.src=src; }
+ public String getName(){ return src.getName(); } public String getExtension(){ String n=src.getName(); return n.substring(n.lastIndexOf('.')+1); }
+ public void upload(String dir, String name, boolean ow, long max, Callback<PlayerFileUploadEvent> cb){ try { java.io.File d=new java.io.File(dir); d.mkdirs(); java.io.File t=new java.io.File(d,name);
+   java.nio.file.Files.copy(src.toPath(), t.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING); cb.onCall(new PlayerFileUploadEvent(p, PlayerFileUploadEvent.Result.Success, t)); } catch (Exception e){ throw new RuntimeException(e);} } }

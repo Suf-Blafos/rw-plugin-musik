@@ -1,0 +1,1 @@
+package net.risingworld.api.events.player; import net.risingworld.api.objects.Player; public class PlayerSpawnEvent extends PlayerEvent { public PlayerSpawnEvent(Player p){ this.p=p; } }

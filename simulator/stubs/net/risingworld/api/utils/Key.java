@@ -1,0 +1,1 @@
+package net.risingworld.api.utils; public enum Key { F, UpArrow, DownArrow, LeftArrow, RightArrow, PageUp, PageDown, Escape }

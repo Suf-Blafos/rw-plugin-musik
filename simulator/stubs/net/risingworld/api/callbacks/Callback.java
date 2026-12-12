@@ -1,0 +1,1 @@
+package net.risingworld.api.callbacks; public interface Callback<T> { void onCall(T t); }

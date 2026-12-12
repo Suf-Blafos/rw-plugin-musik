@@ -1,0 +1,1 @@
+package net.risingworld.api.assets; public class TextureAsset extends Asset { public static TextureAsset loadFromFile(String f){ if (!new java.io.File(f).isFile()) throw new IllegalArgumentException("fehlt "+f); TextureAsset t=new TextureAsset(); t.path=f; return t; } public static TextureAsset load(byte[] b){ return new TextureAsset(); } }

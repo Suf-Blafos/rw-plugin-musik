@@ -1,0 +1,1 @@
+package net.risingworld.api.events.player; import net.risingworld.api.objects.Player; public abstract class PlayerEvent { protected Player p; public Player getPlayer(){ return p; } }

@@ -1,0 +1,1 @@
+package net.risingworld.api.utils; public final class RaycastResult { Vector3f p, n; public RaycastResult(Vector3f p){ this.p=p; } public RaycastResult(Vector3f p, Vector3f n){ this.p=p; this.n=n; } public boolean hasCollision(){ return p!=null; } public Vector3f getCollisionPoint(){ return p; } public Vector3f getCollisionNormal(){ return n; } }

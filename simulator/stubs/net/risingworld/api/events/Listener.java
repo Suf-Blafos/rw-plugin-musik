@@ -1,0 +1,1 @@
+package net.risingworld.api.events; public interface Listener {}

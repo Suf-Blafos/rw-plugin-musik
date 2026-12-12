@@ -1,0 +1,1 @@
+package net.risingworld.api.ui.style; public class Style { public final StyleImage backgroundImage = new StyleImage(); public final StyleEnum<ScaleMode> backgroundImageScaleMode = new StyleEnum<>(); }
