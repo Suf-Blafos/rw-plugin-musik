@@ -579,4 +579,4 @@ def write_obj(mesh, name, outdir):
             mt += [f"d {ALPHA[m]:.3f}"]
         mt.append("")
     open(os.path.join(outdir, name + ".mtl"), "w").write("\n".join(mt))
-    json.dump(mesh.anim, open(os.path.join(outdir, name + ".anim.json"), "w"), indent=2, ensure_ascii=False)
+    json.dump(mesh.anim, open(os.path.join(outdir, name + ".anim"), "w"), indent=2, ensure_ascii=False)   # nicht *.json: OZ Tools wuerde sie bei Updates als Nutzerdaten behalten

@@ -5,7 +5,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Sehr kleiner JSON-Leser fuer die Animationsdateien (*.anim.json). Zahlen werden als Double geliefert. */
+/** Sehr kleiner JSON-Leser fuer die Animationsdateien (*.anim). Zahlen werden als Double geliefert. */
 public final class Json {
 
     private final String s;

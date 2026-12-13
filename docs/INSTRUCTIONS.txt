@@ -19,6 +19,7 @@ LEGAL NOTICE / DISCLAIMER - PLEASE READ FIRST
    without warranty.
 
 NEW IN VERSION 1.02
+ - OZ Tools: Musik can be updated through the OZ Tools Plugin Manager (see INSTALLATION).
  - Hearing range: the radius in the menu now matches what you hear. The music is at full volume up to 60 % of the
    radius, still clearly audible at the radius (about one third), then it fades out up to 1.5 times the radius.
    Before, it was barely audible from about half the radius on.
@@ -76,6 +77,13 @@ INSTALLATION
                      settings.properties and zustimmungen.properties (stations, music and playlists, settings,
                      players' confirmations).
  After an update:    better restart the server than use "refreshplugins" (open windows may show "null" texts).
+ With OZ Tools:      servers running the "OZ Tools" plugin (0.35.0 or later) can check for and install Musik updates
+                     in the Plugin Manager (/ozt config). Updates come from
+                     https://github.com/Suf-Blafos/rw-plugin-musik (Releases, file Musik.zip).
+                     The music\ folder contains an empty ".ozkeep" file: OZ Tools leaves it untouched during updates,
+                     so your music stays in place. Stations, settings and confirmations are kept as well. On Windows
+                     servers, OZ Tools updates are disabled by default (setting allowWindowsUpdate); update by hand
+                     as described above there.
 
 QUICK START
  1. Type /music in the chat (or F on a station > "Station management" > "Station overview") > "New station".

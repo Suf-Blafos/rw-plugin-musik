@@ -3,7 +3,7 @@
 Plugin für [Rising World](https://www.rising-world.net) (Java-Version): 13 animierte Musikanlagen, Player-Fenster, Playlists, Hörradius. **Keine Musik enthalten.**
 Plugin for Rising World (Java version): 13 animated music stations, player window, playlists, hearing radius. **No music included.**
 
-**Download:** [https://github.com/Suf-Blafos/rw-plugin-musik/releases/latest](https://github.com/Suf-Blafos/rw-plugin-musik/releases/latest) → `Musik-1.02.zip`
+**Download:** [https://github.com/Suf-Blafos/rw-plugin-musik/releases/latest](https://github.com/Suf-Blafos/rw-plugin-musik/releases/latest) → `Musik.zip`
 
 [Deutsch](#musik-102--musikanlagen-für-rising-world) · [English](#musik-102--music-stations-for-rising-world) · [Quellcode / Source code](#quellcode--source-code)
 
@@ -263,6 +263,24 @@ jar cf Musik.jar -C build .
 
 Die Modelle entstehen mit `modell-generator/build.py` (Python 3, numpy, Pillow). Die Skripte enthalten teils noch Pfade der Entwicklungsumgebung und müssen ggf. angepasst werden.
 The models are generated with `modell-generator/build.py`. Some scripts still contain paths from the development environment and may need adjusting.
+
+
+### OZ Tools
+
+Server mit [OZ Tools](https://github.com/Devidian/rw-plugin-oz-tools) (ab 0.35.0) können Musik im Plugin Manager (`/ozt config`) auf Updates prüfen und aktualisieren. Das Release-Paket `Musik.zip` enthält genau den Ordner `Musik` mit einer einzigen `Musik.jar`; die Version in `plugin.yml` entspricht dem Release-Tag (`v1.02` → `1.02`). Der Ordner `music` enthält eine leere `.ozkeep`, damit Updates die Musik nicht anfassen.
+Servers running OZ Tools (0.35.0+) can check for and install updates in the Plugin Manager. `Musik.zip` contains exactly the `Musik` folder with a single `Musik.jar`; the `plugin.yml` version matches the release tag. The `music` folder ships an empty `.ozkeep` so updates leave the music untouched.
+
+Katalog-Eintrag / catalog entry (`externalPlugins`):
+
+```json
+{
+  "name": "Musik",
+  "repository": "Suf-Blafos/rw-plugin-musik",
+  "directory": "Musik",
+  "archive": "Musik.zip",
+  "jar": "Musik.jar"
+}
+```
 
 ## Lizenz / License
 

@@ -19,6 +19,7 @@ RECHTLICHER HINWEIS / HAFTUNGSAUSSCHLUSS - BITTE ZUERST LESEN
    wird ohne Gewaehr bereitgestellt.
 
 NEU IN VERSION 1.02
+ - OZ Tools: Musik laesst sich ueber den Plugin Manager von OZ Tools aktualisieren (siehe INSTALLATION).
  - Hoerweite: Der Radius im Menue stimmt jetzt mit dem ueberein, was man hoert. Bis 60 % des Radius ist die Musik
    voll laut, am Radius noch gut hoerbar (etwa ein Drittel), danach klingt sie bis zum 1,5-fachen Radius aus.
    Vorher war sie schon ab etwa der Haelfte des Radius kaum noch zu hoeren.
@@ -78,6 +79,13 @@ INSTALLATION
                      Einstellungen, Bestaetigungen der Spieler).
  Nach einem Update:  Server lieber neu starten als "refreshplugins" (sonst koennen offene Fenster leere
                      "null"-Texte zeigen).
+ Mit OZ Tools:       Server mit dem Plugin "OZ Tools" (ab 0.35.0) koennen Musik ueber /ozt config im Plugin Manager
+                     auf Updates pruefen und aktualisieren. Die Updates kommen von
+                     https://github.com/Suf-Blafos/rw-plugin-musik (Releases, Datei Musik.zip).
+                     Der Ordner music\ enthaelt eine leere Datei ".ozkeep": OZ Tools laesst ihn bei Updates
+                     unangetastet, die Musik bleibt also liegen. Anlagen, Einstellungen und Bestaetigungen bleiben
+                     ebenfalls erhalten. Auf Windows-Servern sind Updates in OZ Tools standardmaessig gesperrt
+                     (Einstellung allowWindowsUpdate), dort dann wie oben von Hand aktualisieren.
 
 SCHNELLSTART
  1. /music im Chat (oder F auf eine Anlage > "Verwaltung der Anlage" > "Uebersicht der Anlagen") > "Neue Anlage".

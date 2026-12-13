@@ -13,7 +13,7 @@ import java.util.Map;
 
 /**
  * Liest ein Geraete-Modell: OBJ (mit Gruppen "g ..." fuer animierte Teile), MTL (Textur, Leuchten, Glanz)
- * und die Animationsbeschreibung (Name.anim.json).
+ * und die Animationsbeschreibung (Name.anim, frueher Name.anim.json).
  *
  * - Die Modelle sind rechtshaendig gebaut (vorne = +Z, rechts = +X). Rising World (Unity) ist linkshaendig,
  *   deshalb wird beim Laden X gespiegelt (mirrorX), damit z. B. der Tonarm rechts sitzt wie in der Vorschau.
@@ -142,7 +142,10 @@ public final class ModelData {
         float sx = mirrorX ? -1f : 1f;
 
         // --- Animationen zuerst (Drehpunkte werden beim Aufteilen gebraucht)
-        File af = new File(dir, base + ".anim.json");
+        // Ab 1.02 heisst die Datei <Name>.anim (OZ Tools behaelt bei Updates alle *.json-Dateien als
+        // "Nutzerdaten" und wuerde neue Animationen sonst nie einspielen). Alte <Name>.anim.json nur als Ersatz.
+        File af = new File(dir, base + ".anim");
+        if (!af.isFile()) af = new File(dir, base + ".anim.json");
         if (af.isFile()) {
             Map<String, Object> root = Json.map(Json.parse(new String(Files.readAllBytes(af.toPath()), StandardCharsets.UTF_8)));
             for (Map.Entry<String, Object> e : Json.map(root.get("groups")).entrySet()) {

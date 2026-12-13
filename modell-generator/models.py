@@ -1,6 +1,6 @@
 """Die fuenf Musik-Geraete (Entwurf 3: realistischer, abgerundet).
 Vorne = +Z, Ursprung = Mitte unten, Meter (1 m = 2 Bloecke).
-Animierte Teile liegen in eigenen Gruppen; die Beschreibung steht in <Name>.anim.json."""
+Animierte Teile liegen in eigenen Gruppen; die Beschreibung steht in <Name>.anim."""
 import math
 import numpy as np
 from geo import Mesh, mat, rounded_rect, NORMALS
