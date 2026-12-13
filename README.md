@@ -1,7 +1,7 @@
 # Musik – Musikanlagen für Rising World / Music stations for Rising World
 
-Plugin für [Rising World](https://www.rising-world.net) (Java-Version): 13 animierte Musikanlagen, Player-Fenster, Playlists, Hörradius. **Keine Musik enthalten.**
-Plugin for Rising World (Java version): 13 animated music stations, player window, playlists, hearing radius. **No music included.**
+Plugin für [Rising World](https://www.rising-world.net) (aktuelle Unity-Version; Plugins werden über die Java-Plugin-API geschrieben): 13 animierte Musikanlagen, Player-Fenster, Playlists, Hörradius. **Keine Musik enthalten.**
+Plugin for Rising World (current Unity version; plugins are written with the Java Plugin API): 13 animated music stations, player window, playlists, hearing radius. **No music included.**
 
 **Download:** [https://github.com/Suf-Blafos/rw-plugin-musik/releases/latest](https://github.com/Suf-Blafos/rw-plugin-musik/releases/latest) → `Musik.zip`
 
