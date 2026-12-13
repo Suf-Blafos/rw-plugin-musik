@@ -258,7 +258,7 @@ class Mesh:
         prof = [(r * math.sin(math.radians(180 * k / 8)), -r * math.cos(math.radians(180 * k / 8))) for k in range(9)]
         self.lathe(c, (0, 1, 0), prof, m, seg=seg)
 
-    def driver(self, cx, cy, z, r, cone="membran", surround="sicke", cap=None, ring="ring", depth=None, seg=40):
+    def driver(self, cx, cy, z, r, cone="membran", surround="sicke", cap=None, ring="ring", depth=None, seg=40, pump=None):
         """Lautsprecher-Chassis vor der Flaeche z: Zierring (Blende), Gummisicke, trichterfoermige Membran, Staubkappe.
         (Die Gehaeuse haben keine Loecher, deshalb sitzt das Chassis in einer kleinen Blende vor der Front.)"""
         depth = depth if depth is not None else r * 0.2
@@ -273,12 +273,27 @@ class Mesh:
         for k in range(7):
             ang = math.radians(180 * k / 6)
             prof.append((r - rs + rs * math.cos(ang), rs * 0.7 * math.sin(ang)))
-        mats = [surround] * 6
         rc = r * 0.33
-        prof.append((rc, -depth))
-        mats.append(cone)
-        self.lathe([cx, cy, zz], (0, 0, 1), prof, mats, seg=seg, decal=r)
-        self.dome([cx, cy, zz - depth], (0, 0, 1), rc, rc * 0.55, cap or cone, seg=seg)
+        if pump is None:
+            mats = [surround] * 6
+            prof.append((rc, -depth))
+            mats.append(cone)
+            self.lathe([cx, cy, zz], (0, 0, 1), prof, mats, seg=seg, decal=r)
+            self.dome([cx, cy, zz - depth], (0, 0, 1), rc, rc * 0.55, cap or cone, seg=seg)
+            return
+        # Bewegt: Zierring und Sicke stehen fest, nur Membran + Staubkappe pumpen (wie beim echten Lautsprecher).
+        # Ein kurzer Kragen hinter dem Membranrand verdeckt den Spalt zur Sicke, wenn die Membran vorkommt.
+        self.lathe([cx, cy, zz], (0, 0, 1), prof, [surround] * 6, seg=seg, decal=r)
+        re_ = r - 2 * rs
+        kw = dict(pump)
+        name = kw.pop("name")
+        with self.group(name, **kw):
+            # schraege "Gummi"-Flaeche unter die Sicke: ueberbrueckt den Uebergang, wenn die Membran vorkommt
+            # (eine Drehflaeche mit weichem Uebergang: sonst zeigt der Knick am Membranrand eine dunkle Linie)
+            tr = float(pump.get("travel", 0.004))
+            self.lathe([cx, cy, zz], (0, 0, 1), [(re_ + rs * 0.9, -(tr + 0.004)), (re_, 0.0), (rc, -depth)],
+                       [surround, cone], seg=seg, decal=r, smooth=90)
+            self.dome([cx, cy, zz - depth], (0, 0, 1), rc, rc * 0.55, cap or cone, seg=seg)
 
     def tweeter(self, cx, cy, z, r, dome_m="hochtoener", ring="ring", seg=28):
         c = [cx, cy, z]

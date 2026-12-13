@@ -12,6 +12,8 @@ public class Player { public int id; public String uid, name, lang="de"; public 
  public void addGameObject(GameObject g){ if (!objects.add(g)) throw new IllegalStateException("Objekt doppelt hinzugefuegt"); } public void removeGameObject(GameObject g){ objects.remove(g); }
  public void addUIElement(UIElement e){ ui.add(e); } public void removeUIElement(UIElement e){ ui.remove(e); } public void setMouseCursorVisible(boolean b){}
  public void registerKeys(Key... k){ keys.addAll(Arrays.asList(k)); } public void unregisterKeys(Key... k){ keys.removeAll(Arrays.asList(k)); } public void setListenForKeyInput(boolean b){ listen=b; }
+ public void disableClientsideInput(String... a){ keysBlocked++; } public void enableClientsideInput(String... a){ keysBlocked=0; } public int keysBlocked=0; public void disableClientsideKeys(net.risingworld.api.utils.Key... k){ keysBlocked++; } public void enableClientsideKeys(){ keysBlocked=0; }
+ public Sound playSound(SoundAsset a, boolean loop, float vol, float pitch, Vector3f pos){ Sound s = new Sound(this, a, vol, 0, 0); return s; }
  public Sound playSound(SoundAsset a, boolean loop, float vol, float pitch, float min, float max, Vector3f pos){ Sound s = new Sound(this, a, vol, min, max); sounds.add(s); return s; }
  public void enableGameMusic(){ gameMusic=true; } public void disableGameMusic(){ gameMusic=false; }
  public void showRadialMenu(TextureAsset[] ic, int[] col, String[] d, String[] t, String[] o, int[] sc, boolean close, Callback<Integer> cb){ radialLabels=d; radialTips=t; radialCb=cb; if (ic.length!=d.length) throw new IllegalArgumentException(); for (TextureAsset x: ic) if (x==null) throw new IllegalArgumentException("Symbol null"); if (d.length>15) throw new IllegalArgumentException(">15"); }

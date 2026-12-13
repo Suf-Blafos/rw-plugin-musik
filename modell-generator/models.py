@@ -11,7 +11,7 @@ mat("holz_nuss", "holz_nuss", 0.6, shine=0.35)
 mat("holz_teak", "holz_teak", 0.5, shine=0.3)
 mat("alu", "metall_061", 0.6, shine=0.6)               # Metal061B (ambientCG, CC0), gross aufgelegt
 mat("alu_dunkel", "alu_dunkel", 0.5, shine=0.55)
-mat("klavierlack", "kunststoff_schwarz", 0.5, shine=0.9)
+mat("klavierlack", "kunststoff_schwarz", 0.5, shine=0.7)   # weniger Glanz: glaenzende Kanten flimmerten
 mat("schwarz", "kunststoff_schwarz", 0.5, shine=0.35)
 mat("sa_schalter", "metall_dunkel_glatt", None, shine=0.7)   # Kippschalter alte Stereoanlage: einfarbig dunkel (Kontrast zur Front)
 mat("gummi", "kunststoff_schwarz", 0.5, shine=0.08)
@@ -20,6 +20,7 @@ mat("tolex", "tolex_schwarz", 0.5, shine=0.08)
 mat("lochblech", "gitter_lochblech", 0.12, shine=0.3)
 mat("stoff_braun", "stoff_braun", 0.25, shine=0.0)
 mat("stoff_gold", "stoff_gold", None, shine=0.05)
+mat("stoff_gold_ruhig", "stoff_gold_ruhig", None, shine=0.05)
 mat("membran", "membran_papier_schwarz", None, shine=0.15)
 mat("membran_grau", "membran_papier_grau", None, shine=0.2)
 mat("membran_alu", "membran_alu", None, shine=0.6)
@@ -34,7 +35,7 @@ mat("skala_receiver", "skala_receiver", None, glow=True)
 mat("vu", "vu_meter", None, glow=True)
 mat("vu_leer", "vu_leer", None, glow=True)
 mat("platte", "schallplatte", None, shine=0.6)
-mat("rauchglas", "rauchglas", None, shine=0.95)
+mat("rauchglas", "rauchglas", None, shine=0.8)
 mat("elfenbein", "elfenbein", 0.3, shine=0.6)
 mat("chrom", "metall_061", 0.6, shine=0.75)            # Metal061B (ambientCG, CC0), gross aufgelegt
 mat("led_gruen", "led_gruen", None, glow=True)
@@ -105,8 +106,12 @@ mat("og_buch", "notenbuch", None, shine=0.25)
 mat("og_buchleder", "notenbuch_leder", None, shine=0.25)
 mat("og_papier", "papierkante", None, shine=0.05)
 mat("kl_holz", "kl_holz", 1.0, shine=0.45)
-mat("og_kl_holz", "kl_holz", 1.6, shine=0.45)
-mat("st_holz", "kl_holz", 0.8, shine=0.45)               # Boxen der Stereoanlage: Mahagoni (Wood027) wie die Orgel Holz            # Mahagoni der Orgel Holz, groesser aufgelegt
+mat("og_kl_holz", "kl_holz", 1.6, shine=0.45)            # Mahagoni der Orgel Holz, groesser aufgelegt
+mat("kappe_blau", "kappe_blau", None, shine=0.5)        # farbige Reglerkappen (Mischpult)
+mat("kappe_gelb", "kappe_gelb", None, shine=0.5)
+mat("pa_typenschild", "pa_typenschild", None, shine=0.5)   # "RW-Soundpult V <Plugin-Version>" (textures.PLUGIN_VERSION)
+mat("loch_schwarz", "loch_schwarz", None, shine=0.0)    # tiefes Schwarz ohne Struktur (Bassreflex-Oeffnung)
+mat("st_holz", "kl_holz", 0.8, shine=0.45)               # Mahagoni (Wood027) wie die Orgel Holz: Stereoanlage, Mischpult
 mat("kl_holz_hell", "kl_holz_hell", 0.7, shine=0.5)
 mat("kl_ia_knie", "kl_ia_knie", None, shine=0.4)
 mat("kl_schleier", "kl_schleier", None, shine=0.4)
@@ -146,10 +151,10 @@ def stereo_modern():
     py0 = yb + 0.003
     wx0, wx1, wy0, wy1 = -0.105, 0.105, yb + 0.212, yb + 0.262
     zc = zf - 0.002 + pz / 2
-    m.rbox(0, py0, zc, pw, wy0 - py0, pz, 0.012, "klavierlack", seg=3)
-    m.rbox(0, wy1, zc, pw, py0 + ph - wy1, pz, 0.012, "klavierlack", seg=3)
-    m.rbox((-pw / 2 + wx0) / 2, wy0 - 0.004, zc, wx0 + pw / 2, wy1 - wy0 + 0.008, pz, 0.004, "klavierlack")
-    m.rbox((pw / 2 + wx1) / 2, wy0 - 0.004, zc, pw / 2 - wx1, wy1 - wy0 + 0.008, pz, 0.004, "klavierlack")
+    m.rbox(0, py0, zc, pw, wy0 - py0, pz, 0.002, "klavierlack", seg=1)
+    m.rbox(0, wy1, zc, pw, py0 + ph - wy1, pz, 0.002, "klavierlack", seg=1)
+    m.rbox((-pw / 2 + wx0) / 2, wy0 - 0.004, zc, wx0 + pw / 2, wy1 - wy0 + 0.008, pz, 0.002, "klavierlack", seg=1)
+    m.rbox((pw / 2 + wx1) / 2, wy0 - 0.004, zc, pw / 2 - wx1, wy1 - wy0 + 0.008, pz, 0.002, "klavierlack", seg=1)
     zfront = zf - 0.002 + pz
     m.panel(0, (wy0 + wy1) / 2, zf + 0.006, wx1 - wx0, wy1 - wy0, "display_ziffern")      # 6 mm vor dem Gehaeuse
     hb = wy1 - wy0 - 0.008
@@ -170,7 +175,7 @@ def stereo_modern():
     for sx in (-0.30, 0.30):
         feet(m, (sx - 0.07, sx + 0.07), (-0.08, 0.08))
         m.rbox(sx, yb, -0.01, 0.20, 0.32, 0.23, 0.016, "holz_nuss", seg=3)
-        m.rbox(sx, yb + 0.004, 0.107, 0.19, 0.312, 0.016, 0.010, "klavierlack", seg=3)   # 10 mm vor dem Holz
+        m.rbox(sx, yb + 0.004, 0.107, 0.19, 0.312, 0.016, 0.002, "klavierlack", seg=1)   # 10 mm vor dem Holz; fast eckig (runde Glanzkante flimmerte)
         fz = 0.115
         m.driver(sx, yb + 0.115, fz, 0.066, "membran_grau", "sicke", cap="membran_alu", ring="ring_alu")
         m.tweeter(sx, yb + 0.255, fz, 0.016, ring="ring_alu")
@@ -200,7 +205,7 @@ def wanddisplay():
     """Modernes Wand-Display: Rueckseite an der Wand (z = 0), Mitte auf Hoehe 0. Zeigt Titel und Interpret."""
     m = Mesh()
     W, H, D = 0.82, 0.50, 0.03
-    m.rbox(0, -H / 2, D / 2, W, H, D, 0.012, "alu_dunkel", front="klavierlack", seg=3)
+    m.rbox(0, -H / 2, D / 2, W, H, D, 0.0012, "alu_dunkel", front="klavierlack", seg=1)   # fast eckig: runde Glanzkante flimmerte als helle Linie
     sw, sh, scy = 0.76, 0.40, 0.012
     zs = D + 0.006
     m.panel(0, scy, zs, sw, sh, "bildschirm_modern")
@@ -280,7 +285,7 @@ def schalttafel():
 LICHT = ["jb_licht"] * 10                  # ein einziges Leuchtteil: ganzer Bogen eine Farbe (spart Netzwerk/Log)
 mat("jb_glas", "glas", None, shine=0.95, alpha=0.16)
 mat("jb_innen", "licht_weiss", None, glow=True)
-mat("jb_hinten", "licht_warm", None, glow=True)
+mat("jb_hinten", "metall_061", 0.6, shine=0.6)            # Rueckwand des Plattenregals: Metal061B
 mat("jb_licht", "licht_voll", None, glow=True)    # gleichmaessig weiss: Farbe kommt aus der Animation
 
 
@@ -297,11 +302,13 @@ def jukebox():
     m.rbox(0, 0.03, 0, W, 0.72, D, 0.03, "holz_nuss", seg=3)
     # Lautsprecherfeld: Stoff, davor senkrechte Chromstaebe, Chromrahmen
     gx, gy, gw, gh = 0.0, 0.40, 0.62, 0.42
-    m.panel(gx, gy, zf + 0.006, gw, gh, "stoff_gold")
-    for i in range(23):                     # feine Staebe, oben und unten in den Querstangen verankert
-        x = -0.286 + i * 0.026
-        m.cyl_axis([x, gy - gh / 2 - 0.004, zf + 0.014], Y, 0.0035, gh + 0.008, "chrom", "chrom", seg=8)
-    m.rbox(0, gy - 0.006, zf + 0.014, gw, 0.012, 0.014, 0.004, "chrom", seg=2)      # Querstange in der Mitte
+    # Statt Stoff und Leisten: zurueckgesetzte dunkle Schallwand mit drei Lautsprechern (Tief-, Mittel-, Hochtoener)
+    # hinter dem Chromrahmen. Tief- und Mitteltoener pumpen bei Musik.
+    zsw = zf + 0.003          # (eigener Name: "zb" ist in dieser Funktion die Rueckwand!)
+    m.panel(gx, gy, zsw, gw, gh, "tolex")
+    m.driver(gx - 0.13, gy - 0.01, zsw, 0.135, "membran", "sicke", cap="membran", ring="ring_alu", pump={"name": "jb_tief", "type": "pump", "axis": [0, 0, 1], "travel": 0.004, "rate": 1.7, "trigger": "play"})
+    m.driver(gx + 0.165, gy + 0.08, zsw, 0.075, "membran", "sicke", cap="membran_alu", ring="ring_alu", pump={"name": "jb_mittel", "type": "pump", "axis": [0, 0, 1], "travel": 0.002, "rate": 2.3, "trigger": "play"})
+    m.tweeter(gx + 0.165, gy - 0.12, zsw, 0.026, ring="ring_alu")
     for (x, y, w, h) in ((0, gy + gh / 2 - 0.008, gw + 0.04, 0.024), (0, gy - gh / 2 - 0.016, gw + 0.04, 0.024),
                          (-gw / 2 - 0.008, gy - gh / 2 - 0.014, 0.024, gh + 0.028), (gw / 2 + 0.008, gy - gh / 2 - 0.014, 0.024, gh + 0.028)):
         # Seitenteile 2 mm kuerzer und 1.5 mm flacher: in den Ecken keine deckungsgleichen Flaechen (sonst Flackern)
@@ -418,7 +425,6 @@ def jukebox():
     m.material_anim("jb_innen", type="steady", min=0.15, max=0.6, trigger="play")
     # Leuchtwand hinter dem Regal: die Platten stehen als Silhouetten davor
     m.rbox(0, yb + 0.04, -0.268, 0.60, 0.21, 0.004, 0.002, "jb_hinten", seg=1)
-    m.material_anim("jb_hinten", type="steady", min=0.08, max=0.55, trigger="play")
     # Spot unterhalb der Portalbruecke, vorne, schraeg nach hinten unten: Teller und Regal
     m.anim["lights"] = [{"type": "spot", "pos": [0.0, yb + 0.39, 0.24], "dir": [0.0, -0.75, -0.66], "angle": 125,
                          "color": [1.0, 0.84, 0.6], "intensity": 130, "range": 1.0, "shadows": True}]
@@ -434,10 +440,11 @@ def pa_anlage():
         with m.xform((0, 1, 0), 180, pivot=(sx, 0, 0)):
             # Subwoofer: 15-Zoll-Chassis offen, zwei Bassreflex-Oeffnungen, Metallecken, Griffmulden
             m.rbox(sx, 0.0, 0, 0.56, 0.62, 0.62, 0.028, "tolex", seg=3)
-            m.driver(sx, 0.35, 0.31, 0.2, "membran", "sicke", cap="membran", ring="alu_dunkel")
+            m.driver(sx, 0.35, 0.31, 0.2, "membran", "sicke", cap="membran", ring="alu_dunkel",
+                     pump={"name": f"pa_sub_{0 if sx < 0 else 1}", "type": "pump", "axis": [0, 0, -1], "travel": 0.006, "rate": 1.6, "trigger": "play"})
             for px in (-0.19, 0.19):
                 m.lathe([sx + px, 0.08, 0.31], Z, [(0.05, 0), (0.05, 0.008), (0.045, 0.012), (0.038, 0.009), (0.036, 0.0)], "schwarz", seg=28)
-                m.disc(sx + px, 0.08, 0.316, 0.0362, "gummi", 28)
+                m.disc(sx + px, 0.08, 0.3115, 0.0362, "loch_schwarz", 28)   # offene Bassreflex-Oeffnung (statt Gummideckel)
             for cx in (-0.26, 0.26):
                 for cy in (0.0, 0.58):
                     m.rbox(sx + cx, cy - 0.008, 0.29, 0.07, 0.058, 0.07, 0.022, "alu_dunkel", seg=2)
@@ -452,32 +459,111 @@ def pa_anlage():
             y0 = 1.52
             m.rbox(sx, y0, -0.02, 0.43, 0.68, 0.36, 0.03, "tolex", seg=3, taper=(0.72, 0.9))
             fz = 0.16
-            m.driver(sx, y0 + 0.24, fz, 0.155, "membran", "sicke", cap="membran_alu", ring="alu_dunkel")
+            m.driver(sx, y0 + 0.24, fz, 0.155, "membran", "sicke", cap="membran_alu", ring="alu_dunkel",
+                     pump={"name": f"pa_top_{0 if sx < 0 else 1}", "type": "pump", "axis": [0, 0, -1], "travel": 0.004, "rate": 2.1, "trigger": "play"})
             horn(m, sx, y0 + 0.535, fz, 0.30, 0.13, 0.07, 0.035, 0.035)
             m.cyl_axis([sx - 0.07, y0 + 0.68, -0.02], (1, 0, 0), 0.012, 0.14, "schwarz", "schwarz", seg=16, fillet=0.004)
             m.dome([sx + 0.165, y0 + 0.045, fz], Z, 0.005, 0.003, "led_blau", seg=12)
     # Mischpult-Staender
     m.cyl_axis([0, 0, -0.1], Y, 0.16, 0.015, "alu_dunkel", "alu_dunkel", seg=32, fillet=0.006)
     m.cyl_axis([0, 0.015, -0.1], Y, 0.022, 0.75, "chrom", "chrom", seg=20)
+    # Fuss im Boden verschraubt: 4 Sechskantmuttern mit Unterlegscheibe und Gewindeende (leicht eingesenkt, nichts koplanar)
+    for k in range(4):
+        a_ = math.radians(45 + 90 * k)
+        nx, nz = 0.11 * math.cos(a_), -0.1 + 0.11 * math.sin(a_)
+        m.cyl_axis([nx, 0.0145, nz], Y, 0.016, 0.0025, "alu", "alu", seg=20)
+        m.cyl_axis([nx, 0.0165, nz], Y, 0.012, 0.009, "alu_dunkel", "alu_dunkel", seg=6)
+        m.cyl_axis([nx, 0.025, nz], Y, 0.0055, 0.004, "alu", "alu", seg=12)
     m.rbox(0, 0.765, -0.1, 0.72, 0.03, 0.48, 0.01, "schwarz", seg=2)
     # Lichtband um die Tischkante (wechselt die Farbe), 8 mm vor der Kante
     m.rbox(0, 0.767, 0.144, 0.70, 0.024, 0.008, 0.003, "pult_lichtband", seg=1)
     m.rbox(-0.364, 0.767, -0.1, 0.008, 0.024, 0.46, 0.003, "pult_lichtband", seg=1)
     m.rbox(0.364, 0.767, -0.1, 0.008, 0.024, 0.46, 0.003, "pult_lichtband", seg=1)
-    with m.xform((1, 0, 0), 10, pivot=(0, 0.795, 0.08)):
-        top = 0.855
-        m.rbox(0, 0.795, -0.11, 0.60, 0.06, 0.40, 0.014, "alu_dunkel", front="schwarz", top="schwarz", seg=3)
+    # Mischpult als Keil: liegt mit der ganzen Unterseite auf der Tischplatte, vorne flach, hinten hoch.
+    # Hinten eine Messbruecke mit Laufschrift-Display, zwei VU-Metern und leuchtenden Drucktasten.
+    y0, PW = 0.795, 0.66
+    zf_, zb_ = 0.09, -0.31
+    hf, hb = 0.028, 0.098
+    ang = math.degrees(math.atan((hb - hf) / (zf_ - zb_)))
+    L = (zf_ - zb_) / math.cos(math.radians(ang))
+    xl, xr = -PW / 2, PW / 2
+    q = lambda x, y, z: [x, y, z]
+    # Unterteil: Seiten und Rueckseite aus dem Mahagoni der Orgel Holz (glatte Kanten, keine aufgesetzten Wangen),
+    # Oberseite und Front schwarz. Hinten ein Typenschild.
+    WT = 0.8                                     # Kachelgroesse st_holz
+    nt = (0.0, math.cos(math.radians(ang)), math.sin(math.radians(ang)))
+    m.quad("schwarz", q(xl, y0 + hf, zf_), q(xr, y0 + hf, zf_), q(xr, y0 + hb, zb_), q(xl, y0 + hb, zb_), nt,
+           [[0, 0], [PW / 0.5, 0], [PW / 0.5, L / 0.5], [0, L / 0.5]])
+    m.quad("schwarz", q(xl, y0, zf_), q(xr, y0, zf_), q(xr, y0 + hf, zf_), q(xl, y0 + hf, zf_), (0, 0, 1),
+           [[0, 0], [PW / 0.5, 0], [PW / 0.5, hf / 0.5], [0, hf / 0.5]])
+    m.quad("st_holz", q(xr, y0, zb_), q(xl, y0, zb_), q(xl, y0 + hb, zb_), q(xr, y0 + hb, zb_), (0, 0, -1),
+           [[xr / WT, y0 / WT], [xl / WT, y0 / WT], [xl / WT, (y0 + hb) / WT], [xr / WT, (y0 + hb) / WT]])
+    m.quad("st_holz", q(xl, y0, zb_), q(xr, y0, zb_), q(xr, y0, zf_), q(xl, y0, zf_), (0, -1, 0),
+           [[0, 0], [1, 0], [1, 1], [0, 1]])
+    for sx, n_ in ((xl, (-1, 0, 0)), (xr, (1, 0, 0))):
+        pts = [q(sx, y0, zf_), q(sx, y0 + hf, zf_), q(sx, y0 + hb, zb_), q(sx, y0, zb_)]
+        if sx > 0:
+            pts = pts[::-1]
+        m.quad("st_holz", *pts, n_, [[-p[2] / WT, p[1] / WT] for p in pts])
+    # Typenschild hinten
+    tw, th_ = 0.45, 0.045                      # 150 % (vorher 0.30 x 0.030)
+    ty = y0 + hb * 0.45
+    zt = zb_ - 0.0015
+    m.quad("pa_typenschild", q(tw / 2, ty - th_ / 2, zt), q(-tw / 2, ty - th_ / 2, zt), q(-tw / 2, ty + th_ / 2, zt), q(tw / 2, ty + th_ / 2, zt),
+           (0, 0, -1), [[0, 0], [1, 0], [1, 1], [0, 1]])
+    with m.xform((1, 0, 0), ang, pivot=(0, y0 + hf, zf_)):
+        top = y0 + hf                          # lokale Oberseite (vor der Drehung waagerecht)
+        zbl = zf_ - L                          # lokale Hinterkante
+        # Kanaele: 8 Zuege mit je 3 Drehreglern, 5 LEDs und einem Fader
         for i in range(8):
-            x = -0.245 + i * 0.07
-            for k in range(3):
-                m.knob([x, top, -0.27 + k * 0.045], Y, 0.010, 0.014, "schwarz",
-                       cap=("led_rot" if k == 0 else "ring_alu"), fillet=0.003, seg=16, skirt=False)
-            m.rbox(x + 0.008, top, -0.06, 0.006, 0.006, 0.13, 0.001, "gummi", seg=1)
-            fz = -0.10 + (i % 4) * 0.025
-            m.rbox(x + 0.008, top, fz, 0.024, 0.016, 0.016, 0.004, "alu", seg=2)
-            for k in range(7):
-                mm = "pult_gruen" if k < 4 else ("pult_gelb" if k < 6 else "pult_rot")
-                m.rbox(x - 0.021, top, 0.06 - k * 0.016, 0.014, 0.006, 0.012, 0.002, mm, seg=1)
+            x = -0.28 + i * 0.08
+            for k in (1, 2):                   # vordere Reihe (rot, zu nah an der Bruecke) entfernt
+                m.knob([x, top, zbl + 0.115 + k * 0.034], Y, 0.010, 0.013, "schwarz",
+                       cap=("kappe_blau" if k == 1 else "kappe_gelb"), fillet=0.003, seg=16, skirt=False)
+            for k in range(5):
+                mm = "pult_gruen" if k < 3 else ("pult_gelb" if k < 4 else "pult_rot")
+                m.rbox(x - 0.022, top, zbl + 0.265 - k * 0.014, 0.012, 0.005, 0.010, 0.002, mm, seg=1)
+            m.rbox(x + 0.008, top, zf_ - 0.075, 0.006, 0.005, 0.115, 0.001, "gummi", seg=1)
+            fz = zf_ - 0.115 + (i % 4) * 0.022
+            m.rbox(x + 0.008, top, fz, 0.024, 0.015, 0.016, 0.004, "alu", seg=2)
+        # Messbruecke hinten, nach hinten gekippt: Display, VU-Meter und Tasten schauen schraeg nach oben zum DJ
+        bd, bh = 0.05, 0.15
+        bz = zbl + 0.065 + bd / 2
+        zfb = bz + bd / 2                       # Vorderseite der Bruecke (unten)
+        with m.xform((1, 0, 0), -(28 + ang), pivot=(0, top, zfb)):     # ca. 28 Grad nach oben geneigt
+            m.rbox(0, top - 0.03, bz, 0.56, bh + 0.03, bd, 0.006, "alu", front="schwarz", seg=2)   # schmaler als das Pult (filigraner)   # Rueckseite/Oberseite: Metalltextur wie die Seitenwangen
+            # Display mit Laufschrift (wie an der Schalttafel)
+            lw, lh, lx, ly = 0.40, 0.042, 0.0, top + bh - 0.035
+            m.panel(lx, ly, zfb + 0.004, lw, lh, "lcd")
+            m.material_anim("lcd", type="display", style="lcd", w=lw, h=lh, chars=18, trigger="play")
+            fr = 0.008
+            for (x, y, w, h) in ((lx, ly + lh / 2, lw + 2 * fr, fr), (lx, ly - lh / 2 - fr, lw + 2 * fr, fr),
+                                 (lx - lw / 2 - fr / 2, ly - lh / 2, fr, lh), (lx + lw / 2 + fr / 2, ly - lh / 2, fr, lh)):
+                m.rbox(x, y, zfb + 0.001, w, h, 0.007, 0.002, "alu", seg=1)
+            # Zwei VU-Meter mit beweglichem Zeiger
+            vw, vh, vy = 0.085, 0.056, top + 0.0465      # Oberkante buendig mit der oberen Tastenreihe
+            rest = math.degrees(math.atan(1.125 * math.tan(0.75)))
+            for k, vx in enumerate((-0.205, -0.11)):
+                m.rbox(vx, vy - vh / 2 - 0.005, zfb + 0.001, vw + 0.01, vh + 0.01, 0.004, 0.003, "chrom", seg=1)
+                m.panel(vx, vy, zfb + 0.0045, vw, vh, "vu_tafel")
+                pvy = vy - 0.65 * vh                 # Drehpunkt unter der Skala (wie an der Schalttafel)
+                # Gruppen-Drehachse und -Punkt in Weltkoordinaten (m.group kennt die xform-Drehung nicht)
+                pw_ = (m.R @ np.array([vx, pvy, zfb + 0.007]) + m.t).tolist()
+                aw_ = (m.R @ np.array([0.0, 0.0, 1.0])).tolist()
+                with m.group(f"vu_{k}", type="needle", axis=aw_, pivot=pw_, angle=-2 * rest, trigger="play"):
+                    with m.xform((0, 0, 1), rest, pivot=(vx, pvy, zfb + 0.007)):
+                        m.rbox(vx, pvy + 0.36 * vh, zfb + 0.007, 0.0012, 0.58 * vh, 0.0008, 0.0003, "schwarz", seg=1)
+            m.material_anim("vu_tafel", type="steady", min=0.4, max=1.0, trigger="play")
+            # Leuchtende Drucktasten (2 Reihen)
+            cols = ["knopf_rot", "knopf_gruen", "knopf_gelb", "knopf_blau", "knopf_gelb", "knopf_gruen",
+                    "knopf_blau", "knopf_rot", "knopf_gruen", "knopf_gelb", "knopf_rot", "knopf_blau"]
+            for n_i, mm in enumerate(cols):
+                x = 0.01 + (n_i % 6) * 0.045
+                y = top + 0.068 - (n_i // 6) * 0.034
+                m.rbox(x, y - 0.0115, zfb + 0.0005, 0.030, 0.023, 0.006, 0.003, "chrom", seg=1)
+                m.rbox(x, y - 0.0095, zfb + 0.004, 0.026, 0.019, 0.006, 0.004, mm, seg=2)
+        for mm in ("knopf_rot", "knopf_gruen", "knopf_gelb", "knopf_blau"):
+            m.material_anim(mm, type="steady", min=0.3, max=1.0, trigger="play")
     # sparsam (jede Lichtaenderung ist eine Meldung im Server-Log): LEDs leuchten einfach, solange Musik laeuft,
     # das Lichtband wechselt alle 10 s hart die Farbe
     m.material_anim("pult_gruen", type="steady", min=0.3, max=1.0, trigger="play")
@@ -485,7 +571,7 @@ def pa_anlage():
     m.material_anim("pult_rot", type="steady", min=0.2, max=1.0, trigger="play")
     m.material_anim("pult_lichtband", type="colorcycle", period=6.0, trigger="play", hold=10.0, fade=0.0,
                     colors=[[1, 0.1, 0.6], [0.2, 0.4, 1], [0.1, 1, 0.8], [1, 0.7, 0.1]])
-    m.anim["colliders"] = [[-1.15, 1.1, 0, 0.56, 2.2, 0.62], [1.15, 1.1, 0, 0.56, 2.2, 0.62], [0, 0.45, -0.1, 0.72, 0.9, 0.48]]
+    m.anim["colliders"] = [[-1.15, 1.1, 0, 0.56, 2.2, 0.62], [1.15, 1.1, 0, 0.56, 2.2, 0.62], [0, 0.54, -0.1, 0.72, 1.08, 0.48]]
     return m
 
 
@@ -496,8 +582,7 @@ def lautsprecher_klein():
         feet(m, (sx - 0.045, sx + 0.045), (-0.045, 0.045), r=0.01, h=0.008)
         m.rbox(sx, 0.008, 0, 0.14, 0.22, 0.15, 0.035, "weiss", seg=4)
         fz = 0.075
-        with m.group(f"membran_{i + 1}", type="pump", axis=[0, 0, 1], travel=0.004, rate=2.0, trigger="play"):
-            m.driver(sx, 0.090, fz, 0.042, "membran", "sicke", cap="membran_alu", ring="ring_alu")
+        m.driver(sx, 0.090, fz, 0.042, "membran", "sicke", cap="membran_alu", ring="ring_alu", pump={"name": f"membran_{i + 1}", "type": "pump", "axis": [0, 0, 1], "travel": 0.004, "rate": 2.0, "trigger": "play"})
         m.tweeter(sx, 0.165, fz, 0.012, ring="ring_alu")
         if i == 1:
             m.dome([sx, 0.03, fz - 0.003], Z, 0.004, 0.002, "led_blau", seg=12)
@@ -511,8 +596,8 @@ def stereo_alt():
     m = Mesh()
     feet(m, (-0.24, 0.24), (-0.17, 0.17), r=0.02, h=0.02, mm="alu_dunkel")
     m.rbox(0, 0.02, 0, 0.56, 0.30, 0.44, 0.012, "holz_teak", seg=3)
-    m.rbox(0, 0.04, 0.225, 0.51, 0.26, 0.012, 0.004, "rauchglas", seg=2)          # Tuer 11 mm vor dem Schrank
-    m.cyl_axis([0.20, 0.13, 0.238], Y, 0.006, 0.08, "chrom", "chrom", seg=12, fillet=0.003)
+    m.panel(0, 0.04 + 0.13, 0.223, 0.51, 0.26, "rauchglas")      # Glastuer als flache Scheibe 3 mm vor dem Schrank (keine Kanten/Oberseite, die flimmern)
+    m.cyl_axis([0.20, 0.13, 0.2295], Y, 0.006, 0.08, "chrom", "chrom", seg=12, fillet=0.003)   # Griff liegt auf der Glasscheibe
     y = 0.32
     # Receiver
     m.rbox(0, y, 0, 0.54, 0.15, 0.40, 0.012, "holz_teak", seg=3)
@@ -543,7 +628,7 @@ def stereo_alt():
     # Kassettendeck
     m.rbox(0, y, 0, 0.52, 0.11, 0.38, 0.01, "alu", seg=3)
     zf = 0.19
-    m.rbox(-0.10, y + 0.017, zf + 0.004, 0.21, 0.08, 0.008, 0.006, "rauchglas", seg=2)
+    m.panel(-0.10, y + 0.017 + 0.04, zf + 0.003, 0.21, 0.08, "rauchglas")                # flache Scheibe (s. Tuer)
     for i in range(6):
         m.rbox(0.06 + i * 0.03, y + 0.014, zf + 0.002, 0.025, 0.02, 0.012, 0.003, "schwarz", seg=2)
     m.rbox(0.16, y + 0.062, zf + 0.004, 0.084, 0.03, 0.008, 0.002, "chrom", seg=1)
@@ -660,13 +745,13 @@ def lautsprecher():
     m.rbox(0, yb + 0.008, fz - 0.004, W - 0.016, H - 0.016, 0.012, 0.006, "holz_schwarz", seg=2)   # Schallwand
     fz += 0.008
     m.tweeter(0, yb + H - 0.11, fz, 0.019, ring="ring_alu")
-    with m.group("membran_1", type="pump", axis=[0, 0, 1], travel=0.003, rate=2.0, trigger="play"):
-        m.driver(0, yb + H - 0.29, fz, 0.085, "membran", "sicke", cap="membran_alu", ring="ring_alu")
-    with m.group("membran_2", type="pump", axis=[0, 0, 1], travel=0.004, rate=1.7, trigger="play"):
-        m.driver(0, yb + H - 0.55, fz, 0.105, "membran", "sicke", cap="membran", ring="ring_alu")
+    m.driver(0, yb + H - 0.29, fz, 0.085, "membran", "sicke", cap="membran_alu", ring="ring_alu", pump={"name": "membran_1", "type": "pump", "axis": [0, 0, 1], "travel": 0.003, "rate": 2.0, "trigger": "play"})
+    m.driver(0, yb + H - 0.55, fz, 0.105, "membran", "sicke", cap="membran", ring="ring_alu", pump={"name": "membran_2", "type": "pump", "axis": [0, 0, 1], "travel": 0.004, "rate": 1.7, "trigger": "play"})
     # Bassreflex-Rohr und kleines Typenschild
-    m.lathe([0, yb + 0.12, fz], Z, [(0.036, 0.0), (0.036, 0.004), (0.03, 0.006), (0.028, -0.02)], "schwarz", seg=28)
-    m.disc(0, yb + 0.12, fz - 0.018, 0.028, "gummi", 28)
+    # Das Rohr steckte frueher hinter der (geschlossenen) Schallwand -> man sah nur einen Kreis. Jetzt: Kragen
+    # steht vor, innen eine matt-schwarze Oeffnung 1.5 mm vor der Schallwand (wirkt wie ein tiefes Loch).
+    m.lathe([0, yb + 0.12, fz], Z, [(0.038, -0.006), (0.038, 0.004), (0.034, 0.008), (0.029, 0.007), (0.029, -0.0045)], "schwarz", seg=32)
+    m.disc(0, yb + 0.12, fz - 0.0045, 0.0292, "loch_schwarz", 32)
     m.rbox(0, yb + 0.035, fz, 0.07, 0.014, 0.003, 0.002, "ls_led", seg=1)          # LED-Leiste: leuchtet blau bei Musik
     m.material_anim("ls_led", type="steady", min=0.25, max=1.0, trigger="play")
     m.anim["colliders"] = [[0, (yb + H) / 2, 0, W + 0.04, yb + H, D + 0.04]]
@@ -768,7 +853,7 @@ def tv():
     m = Mesh()
     W, H, D = 1.62, 0.95, 0.045
     m.rbox(0, -0.45 - 0.02, 0.012, 0.40, 0.30, 0.024, 0.01, "schwarz", seg=1)          # Wandhalter (hinten)
-    m.rbox(0, -H / 2, D / 2 + 0.02, W, H, D, 0.008, "alu_dunkel", front="klavierlack", seg=3)
+    m.rbox(0, -H / 2, D / 2 + 0.02, W, H, D, 0.0012, "alu_dunkel", front="klavierlack", seg=1)   # fast eckig (s. Wanddisplay)
     sw, sh = 1.56, 0.8775
     zs = D + 0.02 + 0.002
     m.panel(0, 0.012, zs, sw, sh, "bildschirm_tv")
@@ -831,7 +916,7 @@ def _ballerina(m, c, S=1.0):
     m.loft(leg, [r(0.0025), r(0.0020), r(0.00125), r(0.00140), r(0.00080)], "su_strumpf", seg=12, sub=4, caps=(True, False))
     m.loft([P(0.0000, 0.0136, -0.0044), P(0.0002, 0.0115, -0.0056), P(0.0003, 0.0095, -0.0066)],
            [r(0.00088), r(0.0008), r(0.0005)], "su_schuh", seg=10, sub=3)
-    for k in range(2):
+    for k in range(1):                        # nur ein Band: das obere stand schraeg zum Bein als freier Ring ab
         yy = 0.0138 + k * 0.0010
         ring = [P(0.0000 + 0.0009 * math.cos(a), yy + 0.0004 * math.sin(a) * (1 if k else -1), -0.0043 + 0.0009 * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 15)]
         m.tube_path(ring, r(0.00013), "su_schuh", closed=True, seg=5)
@@ -954,7 +1039,7 @@ def spieluhr():
         m.rbox(0, top, D / 2 - wt / 2, W, LH - pt + 0.001, wt, 0.002, "su_holz", seg=2)
         m.rbox(0, top, -D / 2 + wt / 2, W, LH - pt + 0.001, wt, 0.002, "su_holz", seg=2)
         for sx in (-1, 1):
-            m.rbox(sx * (W / 2 - wt / 2), top, 0, wt, LH - pt + 0.001, D - 0.001, 0.002, "su_holz", seg=2)
+            m.rbox(sx * (W / 2 - wt / 2), top + 0.0004, 0, wt - 0.0004, LH - pt + 0.0002, D - 2 * wt + 0.002, 0.002, "su_holz", seg=2)   # zwischen Vorder- und Rueckwand, keine deckungsgleichen Ecken
         m.sweep_rect(0, top, 0, W, D, 0.003, _profil_kante(), "su_gold")
         m.sweep_rect(0, top + LH - 0.006, 0, W, D, 0.003, _profil_kante(0.0062, 0.0048), "su_gold")
         ly0, ly1 = top + 0.0055, top + LH - 0.0065
@@ -968,13 +1053,17 @@ def spieluhr():
             for sz in (-1, 1):
                 m.cyl_axis([sx * (W / 2 - 0.003), top + 0.003, sz * (D / 2 - 0.003)], Y, 0.0046, LH - 0.007, "su_gold", "su_gold", seg=20)
         # Schliesse vorn
-        m.rbox(0, top - 0.006, D / 2 + 0.002, 0.008, 0.014, 0.002, 0.001, "su_gold", seg=1)
+        m.rbox(0, top - 0.006, D / 2 + 0.0025, 0.008, 0.014, 0.002, 0.001, "su_gold", seg=1)   # Rueckseite 1.5 mm vor der Intarsie (nicht deckungsgleich)
         # Innen: Samt an den Waenden, Spiegel mit Goldrahmen unter der Deckplatte
+        # Nur EINE Samtflaeche, 0.8 mm unter der Deckplatte und an allen Seiten 1 mm in die Waende hineingezogen:
+        # vorher lagen eine Samtplatte (Kanten deckungsgleich mit den Wandinnenseiten) und 0.4 mm darunter eine
+        # zweite Samtflaeche uebereinander -> Flackern und helle Punkte an den Raendern.
         yi = top + LH - pt
-        m.rbox(0, yi - 0.0012, 0, W - 2 * wt, 0.0012, D - 2 * wt, 0.0005, "su_samt", seg=1)
-        m.sweep_rect(0, yi - 0.0012, 0, W - 2 * wt - 0.016, D - 2 * wt - 0.016, 0.002, [(-0.0045, 0.0)] + [(-0.0045 + 0.0045 * (1 - math.cos(math.pi * k / 8)) / 2, 0.0018 * math.sin(math.pi * k / 8)) for k in range(1, 9)], "su_gold", down=True)
-        mw, md = W - 2 * wt - 0.018, D - 2 * wt - 0.018
-        m.quad_raw("su_samt", [-mw / 2, yi - 0.0016, -md / 2], [mw / 2, yi - 0.0016, -md / 2], [mw / 2, yi - 0.0016, md / 2], [-mw / 2, yi - 0.0016, md / 2])
+        ys = yi - 0.0008
+        mw, md = W - 2 * wt + 0.002, D - 2 * wt + 0.002
+        m.quad_raw("su_samt", [-mw / 2, ys, -md / 2], [mw / 2, ys, -md / 2], [mw / 2, ys, md / 2], [-mw / 2, ys, md / 2])
+        # (Der fruehere goldene Innenrahmen zeigte im Spiel nur seine Rueckseite: unsichtbar bis auf eine Reihe
+        #  heller Punkte im Samt. Entfernt.)
     # Ballerina auf goldenem Podest (dreht sich nur bei Musik)
     bz = (-D / 2 + wt + zdiv) / 2
     # Samtboden mit rundem Loch, darunter ein dunkler Schacht, in dem die Ballerina bei geschlossenem Deckel steckt
@@ -1019,7 +1108,9 @@ def spieluhr():
             loop = [[kx + 0.013, ky + sgn * (0.003 + 0.007 * (1 - math.cos(a)) / 2 * 1.6), 0.0065 * math.sin(a)] for a in np.linspace(0, 2 * math.pi, 17)]
             m.tube_path(loop, 0.0015, "su_gold", closed=True, seg=8)
     # dezentes, neutrales Licht im Inneren (leuchtet bei Musik, damit man die Spieluhr auch nachts sieht)
-    m.anim["lights"] = [{"type": "point", "pos": [0.0, top - 0.008, bz + 0.02], "color": [1.0, 0.96, 0.90], "intensity": 12, "range": 0.26,
+    # (frueher 14 mm ueber dem Boden direkt vor den Beinen: Podest und Beine ueberstrahlt. Jetzt ueber dem Kasten,
+    #  leicht vor der Figur, schwaecher und weiter gestreut -> gleichmaessiger, blendet nicht)
+    m.anim["lights"] = [{"type": "point", "pos": [0.0, top + 0.045, bz + 0.035], "color": [1.0, 0.80, 0.55], "intensity": 5, "range": 0.32,
                          "shadows": False}]
     m.anim["colliders"] = [[0, (top + LH) / 2, 0, W + 0.02, top + LH, D + 0.02]]
     return m

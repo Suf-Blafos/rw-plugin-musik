@@ -69,11 +69,10 @@ def make(out):
         im, d = canvas()
         for r, w in ((52, 6), (36, 6)):
             d.ellipse([k(64 - r), k(64 - r), k(64 + r), k(64 + r)], outline=W, width=k(w))
-        d.ellipse([k(56), k(56), k(72), k(72)], fill=W)
+        # in der Mitte ein + (vergroessern) bzw. - (verkleinern)
+        rect(d, 45, 59, 83, 69, 3)
         if plus:
-            tri(d, [(104, 18), (118, 18), (118, 32)]); rect(d, 96, 20, 118, 26, 2)
-        else:
-            tri(d, [(24, 104), (10, 104), (10, 90)])
+            rect(d, 59, 45, 69, 83, 3)
         done(im, name, out)
     im, d = canvas(); rect(d, 32, 58, 96, 108, 8); d.arc([k(42), k(22), k(86), k(78)], 180, 360, fill=W, width=k(10)); rect(d, 42, 48, 52, 62); rect(d, 76, 48, 86, 62); done(im, "lock", out)
     im, d = canvas()

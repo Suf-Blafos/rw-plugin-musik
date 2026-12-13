@@ -139,7 +139,7 @@ public class SimTest {
         }
     }
 
-    /** Radialmenue "Verwaltung der Anlage" ueber den Knopf im Player-Fenster. */
+    /** Seite "Verwaltung der Anlage" ueber den Knopf im Player-Fenster. */
     static void manage(Player p) throws Exception {
         if (!"PLAYER".equals(smode(p))) pl.onInteract(new PlayerGameObjectInteractionEvent(p, findColl(p)));
         click(p, "⚙");
@@ -239,14 +239,15 @@ public class SimTest {
         pl.onInteract(new PlayerGameObjectInteractionEvent(B, coll));
         check(B.radialLabels == null && B.msgs.get(B.msgs.size() - 1).contains("nicht freigegeben"), "B bekommt Hinweis statt Menue");
         manage(A);
-        check(A.radialLabels != null && radial(A, "Nutzungsrechte: Nur ich") >= 0 && radial(A, "Anlage bearbeiten") >= 0 && radial(A, "Übersicht der Anlagen") >= 0
-                && radial(A, "Plugin-Einstellungen") >= 0 && radial(A, "Zurück zum Player") >= 0 && radial(A, "einlesen") < 0,
-                "Verwaltung der Anlage (Radialmenue): " + (A.radialLabels == null ? "-" : String.join(" | ", A.radialLabels)));
-        choose(A, "Nutzungsrechte: Nur ich");
-        check(st.shared && radial(A, "Nutzungsrechte: Alle") >= 0, "Admin hat freigegeben, Menue zeigt \"Nutzungsrechte: Alle\"");
-        choose(A, "Zurück zum Player");
+        check("MANAGE".equals(smode(A)) && A.radialLabels == null && find(A, "Nur ich + Admins") != null && find(A, "✎") != null
+                && find(A, "Übersicht der Anlagen") != null && find(A, "⚙  Plugin") != null && find(A, "einlesen") == null,
+                "Verwaltung der Anlage als Seite im Fenster (kein Radialmenue)");
+        click(A, "Alle Spieler");
         fast(2);
-        check("PLAYER".equals(smode(A)), "Zurück zum Player oeffnet wieder das Fenster");
+        check(st.shared && "MANAGE".equals(smode(A)), "Admin hat freigegeben, Seite bleibt offen");
+        click(A, "Zurück");
+        fast(2);
+        check("PLAYER".equals(smode(A)), "Zurück oeffnet wieder den Player");
         pl.onInteract(new PlayerGameObjectInteractionEvent(B, coll));
         check(B.radialLabels == null && find(B, "Ich bestätige") != null, "B (erstes F): erst die Bestaetigung");
         click(B, "Ich bestätige");
@@ -638,8 +639,7 @@ public class SimTest {
         MaterialAsset bogen = jb.ownMats.get("jb_licht");
         check(bogen != null && Math.abs(bogen.intensity() - 1.6f) < 0.01f && bogen.r <= 1f && bogen.g <= 1f && bogen.b <= 1f,
                 "Farbbogen: kraeftig ueber colorIntensity (" + (bogen == null ? "-" : bogen.intensity()) + "), Farbwerte bleiben 0..1");
-        MaterialAsset hinten = jb.ownMats.get("jb_hinten");
-        check(hinten != null && Math.abs(hinten.r - 0.55f) < 0.01f, "Leuchtwand hinter dem Regal an (" + (hinten == null ? "-" : hinten.r) + ")");
+        check(jb.ownMats.get("jb_hinten") == null, "Rueckwand des Regals ist Metall (keine Leuchtwand mehr)");
         // Liedende: das naechste Lied darf erst nach dem Plattenwechsel anlaufen
         jb.mode = Station.MODE_ALL_LOOP;
         String oldKey = jb.trackKey;
@@ -661,10 +661,9 @@ public class SimTest {
 
         System.out.println("\n17) Anlage bearbeiten / Plugin-Einstellungen aus \"Verwaltung der Anlage\"");
         manage(A);
-        check(radial(A, "Anlage bearbeiten") >= 0 && radial(A, "Übersicht der Anlagen") >= 0 && radial(A, "Plugin-Einstellungen") >= 0 && A.radialLabels.length <= 15,
-                "Admin sieht Anlage bearbeiten, Übersicht der Anlagen, Plugin-Einstellungen (" + A.radialLabels.length + " Einträge)");
-        choose(A, "Anlage bearbeiten");
-        check(A.radialLabels == null, "Radialmenue geschlossen");
+        check(find(A, "✎") != null && find(A, "Übersicht der Anlagen") != null && find(A, "⚙  Plugin") != null,
+                "Admin sieht Anlage bearbeiten, Übersicht der Anlagen, Plugin-Einstellungen");
+        click(A, "✎");
         fast(2);
         Object sessA = ((Map<Integer, Object>) get(pl, "sessions")).get(A.getDbID());
         Station dr = sessA == null ? null : get(sessA, "draft");
@@ -672,15 +671,17 @@ public class SimTest {
         click(A, "Abbrechen");
         fast(2);
         check(jb.editingBy < 0, "Abbrechen: Jukebox wieder frei");
-        check(sess(A) == null && A.radialLabels != null && radial(A, "Anlage bearbeiten") >= 0, "Abbrechen fuehrt zurueck ins Radialmenue \"Verwaltung der Anlage\"");
-        choose(A, "Plugin-Einstellungen");
+        check("MANAGE".equals(smode(A)) && find(A, "✎") != null, "Abbrechen fuehrt zurueck zur Seite \"Verwaltung der Anlage\"");
+        click(A, "⚙  Plugin");
         fast(2);
         sessA = ((Map<Integer, Object>) get(pl, "sessions")).get(A.getDbID());
         check(sessA != null && String.valueOf((Object) get(sessA, "mode")).equals("SETTINGS"), "Einstellungen-Fenster offen");
         click(A, "Zurück");
         fast(2);
-        check(sess(A) == null && A.radialLabels != null, "Zurueck aus den Einstellungen: wieder im Radialmenue");
-        A.radialCb.onCall(-1);
+        check("MANAGE".equals(smode(A)), "Zurueck aus den Einstellungen: wieder auf der Verwaltungsseite");
+        click(A, "X");
+        fast(2);
+        check(sess(A) == null, "X schliesst das Fenster");
 
         System.out.println("\n19) Playlists (Unterordner), Modi, TV, Trichterlautsprecher");
         File party = new File(dir, "music/Party");

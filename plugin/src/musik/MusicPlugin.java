@@ -69,7 +69,7 @@ import net.risingworld.api.worldelements.Model;
  */
 public class MusicPlugin extends Plugin implements Listener {
 
-    static final String VERSION = "1.02";
+    static final String VERSION = "1.03";
 
     // ------------------------------------------------------------------ Einstellungen (settings.properties)
     private int maxPerPlayer = 3;
@@ -145,6 +145,9 @@ public class MusicPlugin extends Plugin implements Listener {
     private final Map<Integer, Integer> objToStation = new HashMap<>();     // GameObject-ID -> Anlage
     private final Map<Integer, Session> sessions = new HashMap<>();
     private final Map<Integer, Menu> menus = new HashMap<>();               // offenes Radialmenue je Spieler
+    private final Map<Integer, Long> escRelease = new HashMap<>();          // ESC wieder freigeben ab (Zeitpunkt)
+    private final Map<Integer, Sound> guards = new HashMap<>();             // stiller Platzhalter je Spieler (Spielmusik bleibt aus)
+    private SoundAsset silence;
     private final Set<Integer> musicOff = new HashSet<>();                  // Spieler, bei denen die Spielmusik aus ist
     private final Map<Integer, Long> lastInteractEvent = new HashMap<>();
     private final Map<Integer, Long> pendingKey = new HashMap<>();
@@ -164,6 +167,12 @@ public class MusicPlugin extends Plugin implements Listener {
 
     @Override
     public void onEnable() {
+        try {
+            File sf = new File(getPath(), "sounds" + File.separator + "stille.mp3");
+            if (sf.isFile()) silence = SoundAsset.loadFromFile(sf.getAbsolutePath(), false);
+        } catch (Throwable e) {
+            silence = null;
+        }
         System.setProperty("java.awt.headless", "true");
         loadSettings();
         new File(getPath(), "stations").mkdirs();
@@ -274,6 +283,10 @@ public class MusicPlugin extends Plugin implements Listener {
                 stopAllSounds(st);
                 for (MaterialAsset m : st.ownMats.values()) ModelRuntime.quiet(m);
             }
+            for (Sound g : guards.values()) {
+                try { g.stop(true); } catch (Throwable e) { /* ignorieren */ }
+            }
+            guards.clear();
             for (Player p : Server.getAllPlayers()) {
                 if (musicOff.remove(p.getDbID())) {
                     try { p.enableGameMusic(); } catch (Throwable e) { /* ignorieren */ }
@@ -322,9 +335,13 @@ public class MusicPlugin extends Plugin implements Listener {
     }
 
     private void setupKeys(Player p) {
-        if (!keyFallback) return;
         try {
-            p.registerKeys(Key.F);
+            if (!keyFallback) {
+                p.registerKeys(Key.Escape);                 // ESC schliesst offene Fenster
+                p.setListenForKeyInput(true);
+                return;
+            }
+            p.registerKeys(Key.F, Key.Escape);
             p.setListenForKeyInput(true);
         } catch (Throwable t) {
             log("Tasten konnten nicht registriert werden: " + t);
@@ -394,6 +411,21 @@ public class MusicPlugin extends Plugin implements Listener {
         Player p = event.getPlayer();
         Key key = event.getKey();
         synchronized (lock) {
+            if (key == Key.Escape) {
+                // ESC wie "X": offenes Fenster schliessen (Bestaetigung: ablehnen wie dort das X)
+                Session s = sessions.get(p.getDbID());
+                if (event.isPressed() && s != null && s.panel != null) {
+                    // ESC fuer das Spiel noch kurz gesperrt lassen: das Spiel reagiert offenbar erst beim Loslassen
+                    // der Taste. Freigabe erst nach dem Loslassen (bzw. spaetestens nach 1,5 s).
+                    s.keepEscBlocked = true;
+                    escRelease.put(p.getDbID(), System.currentTimeMillis() + 1500);
+                    if (s.mode == Mode.CONSENT) declineConsent(s);
+                    else closeSession(s);
+                } else if (!event.isPressed() && escRelease.containsKey(p.getDbID())) {
+                    escRelease.put(p.getDbID(), System.currentTimeMillis() + 150);
+                }
+                return;
+            }
             if (key == Key.F) {
                 if (event.isPressed() && keyFallback) {
                     pendingKey.put(p.getDbID(), System.currentTimeMillis());   // kurz warten: kommt das Interaktions-Ereignis, gilt das
@@ -427,6 +459,12 @@ public class MusicPlugin extends Plugin implements Listener {
                     closeSession(s);
                     return;
                 }
+            } else if (s.mode == Mode.MANAGE) {                   // Verwaltung: Besitzer und Admins
+                Station ms = stations.get(s.stationId);
+                if (ms == null || !isOwnerOrAdmin(s.player, ms)) {
+                    closeSession(s);
+                    return;
+                }
             } else if (s.mode != Mode.CONSENT && !canUse(s.player)) {   // Bestaetigen duerfen alle
                 closeSession(s);
                 return;
@@ -448,6 +486,7 @@ public class MusicPlugin extends Plugin implements Listener {
             if (s != null) closeSession(s);
             menus.remove(id);
             musicOff.remove(id);
+            guards.remove(id);
             pendingKey.remove(id);
             lastInteractEvent.remove(id);
             for (Station st : stations.values()) {
@@ -562,6 +601,7 @@ public class MusicPlugin extends Plugin implements Listener {
                     } else if (!want && musicOff.remove(id)) {
                         p.enableGameMusic();
                     }
+                    musicGuard(p, id, want);
                 } catch (Throwable t) {
                     // Spieler evtl. gerade getrennt
                 }
@@ -1201,6 +1241,16 @@ public class MusicPlugin extends Plugin implements Listener {
                     log("Fehler: " + t);
                 }
             }
+            for (Map.Entry<Integer, Long> e : new ArrayList<>(escRelease.entrySet())) {
+                if (now < e.getValue()) continue;
+                escRelease.remove(e.getKey());
+                Session open = sessions.get(e.getKey());
+                if (open != null && open.panel != null) continue;          // inzwischen neues Fenster offen: gesperrt lassen
+                Player p = Server.getPlayerByDbID(e.getKey());
+                if (p != null) {
+                    try { p.enableClientsideInput("Menu"); } catch (Throwable x) { /* ignorieren */ }
+                }
+            }
             // F-Taste (Ersatzweg): nur, wenn kein Interaktions-Ereignis kam
             for (Map.Entry<Integer, Long> e : new ArrayList<>(pendingKey.entrySet())) {
                 if (now - e.getValue() < 250) continue;
@@ -1337,6 +1387,8 @@ public class MusicPlugin extends Plugin implements Listener {
             st.lastMoveAnim = now;
             boolean on = st.playing && !st.listeners.isEmpty();
             boolean pumpToggled = false;
+            // Membranen/Tasten erst, wenn der Ton wirklich laeuft (nicht waehrend Plattenwechsel oder Titelpause)
+            boolean sounding = on && now >= st.holdUntil && now >= st.gapUntil;
             if (on && st.onSince == 0) st.onSince = now;
             if (!on) st.onSince = 0;
             for (ModelData.Anim a : md.anims.values()) {
@@ -1401,16 +1453,16 @@ public class MusicPlugin extends Plugin implements Listener {
                     }
                     case "pump":
                         if (a.indep) {                    // Orgeltasten: jede Taste in ihrem eigenen Takt, nur bei Wechsel senden
-                            boolean want = on && Math.sin((now / 1000.0 * a.rate + a.phase) * 2 * Math.PI) > 0.25;
+                            boolean want = sounding && Math.sin((now / 1000.0 * a.rate + a.phase) * 2 * Math.PI) > 0.25;
                             if (Boolean.TRUE.equals(st.partOn.get(a.group)) != want) {
                                 st.partOn.put(a.group, want);
                                 sendMove(st, def, a, 0.08f);
                             }
                             break;
                         }
-                        if (on || st.pumpOut) {
+                        if (sounding || st.pumpOut) {
                             if (!pumpToggled) {
-                                st.pumpOut = on && !st.pumpOut;
+                                st.pumpOut = sounding && !st.pumpOut;
                                 pumpToggled = true;
                             }
                             sendMove(st, def, a, animInterval * 0.9f);
@@ -1885,9 +1937,7 @@ public class MusicPlugin extends Plugin implements Listener {
     private void showConsent(Session s) {
         s.mode = Mode.CONSENT;
         float w = 600, h = 430;
-        swapPanel(s, newPanel(w, h));
-        text(s, L(s, "Musik-Plugin – bitte einmalig bestätigen", "Music plugin – please confirm once"), 10, 8, 520, 26, 18);
-        button(s, "X", w - 38, 8, 28, 26, () -> declineConsent(s));
+        frame(s, L(s, "Musik-Plugin – bitte einmalig bestätigen", "Music plugin – please confirm once"), w, null, () -> declineConsent(s));
         String[] de = {
             "Dieses Plugin ist nur ein Abspieler und enthält keine Musik.",
             "Für die abgespielte Musik ist allein verantwortlich, wer sie bereitstellt",
@@ -1917,7 +1967,6 @@ public class MusicPlugin extends Plugin implements Listener {
         UILabel ok = button(s, L(s, "Ich bestätige", "I confirm"), 14, h - 82, 270, 38, () -> acceptConsent(s));
         highlight(ok, true);
         button(s, L(s, "Ablehnen", "Decline"), w - 284, h - 82, 270, 38, () -> declineConsent(s));
-        decorate(s, w, h);
     }
 
     private void acceptConsent(Session s) {
@@ -1997,14 +2046,7 @@ public class MusicPlugin extends Plugin implements Listener {
                 18, 10, 560, 32, 13);
         head.setRichTextEnabled(true);
         if (manage) {
-            button(s, "⚙  " + L(p, "Verwaltung der Anlage", "Station management"), PW - 330, 12, 250, 30, () -> {
-                closeSession(s);
-                mainQueue.add(() -> {
-                    synchronized (lock) {
-                        if (p.isConnected() && stations.containsKey(st.id)) openManage(p, st);
-                    }
-                });
-            });
+            button(s, "⚙  " + L(p, "Verwaltung der Anlage", "Station management"), PW - 330, 12, 250, 30, () -> showManage(s));
         }
         UILabel x = button(s, "X", PW - 60, 12, 42, 30, () -> closeSession(s));
         danger(x);
@@ -2298,132 +2340,89 @@ public class MusicPlugin extends Plugin implements Listener {
         button(s, "▼", x + w - 30, y + h - 30, 28, 28, page < pages - 1 ? () -> { s.listPage.put(id, page + 1); showPlayer(s); } : null);
     }
 
-    // ---------------- Radialmenue "Verwaltung der Anlage" (Besitzer und Admin)
+    // ---------------- Seite "Verwaltung der Anlage" (Besitzer und Admin), im selben Fenster wie der Player
+    // (frueher ein Radialmenue: der Wechsel zwischen Fenster und Radialmenue war hart, Texte wurden abgeschnitten)
 
     private void openManage(Player p, Station st) {
         if (!isOwnerOrAdmin(p, st)) {
             openPlayer(p, st);
             return;
         }
-        String info = modelLabel(p, st.model) + "  |  " + L(p, "Radius ", "Radius ") + Math.round(st.radius) + " m  |  "
-                + (st.shared ? L(p, "Alle dürfen bedienen", "Everyone may operate it") : L(p, "Nur du und Admins dürfen bedienen", "Only you and admins may operate it"));
-        Runnable again = () -> openManage(p, st);
-        List<Entry> e = new ArrayList<>();
-        e.add(new Entry("radius_up", L(p, "Radius +", "Radius +") + " (" + Math.round(st.radius) + " m)", info, true, () -> {
-            st.radius = Math.min(maxRadius, st.radius + (st.radius >= 20 ? 5f : 2f));
-            applyVolumeRadius(st);
-        }));
-        e.add(new Entry("radius_down", L(p, "Radius −", "Radius −") + " (" + Math.round(st.radius) + " m)", info, true, () -> {
+        Session s = openSession(p);
+        s.stationId = st.id;
+        showManage(s);
+    }
+
+    private void showManage(Session s) {
+        Station st = stations.get(s.stationId);
+        Player p = s.player;
+        if (st == null || !isOwnerOrAdmin(p, st)) {
+            closeSession(s);
+            return;
+        }
+        leaveEditor(s);
+        s.mode = Mode.MANAGE;
+        s.backToManage = -1;
+        float W = 520;
+        frame(s, L(p, "Verwaltung: ", "Management: ") + modelLabel(p, st.model), W, () -> showPlayer(s), null);
+        float y = 64;
+        // Hoerradius
+        text(s, L(p, "Hörradius", "Hearing radius"), 18, y, 230, 32, 14);
+        button(s, "−", 270, y, 50, 32, () -> {
             st.radius = Math.max(minRadius, st.radius - (st.radius > 20 ? 5f : 2f));
             applyVolumeRadius(st);
-        }));
-        e.add(st.shared
-                ? new Entry("public", L(p, "Nutzungsrechte: Alle", "Usage rights: everyone"), L(p, "Klicken: nur noch du und Admins dürfen bedienen.",
-                "Click: only you and admins may operate it."), true, () -> { st.shared = false; saveStation(st); })
-                : new Entry("lock", L(p, "Nutzungsrechte: Nur ich", "Usage rights: only me"), L(p, "Klicken: alle Spieler (auch Besucher) dürfen die Anlage bedienen.",
-                "Click: all players (including visitors) may operate the station."), true, () -> { st.shared = true; saveStation(st); }));
-        e.add(new Entry("edit", L(p, "Anlage bearbeiten", "Edit station"), L(p, "Verschieben, drehen, Gerät, Größe, Radius, Lautstärke",
-                "Move, rotate, device, size, radius, volume"), false, () -> {
+            showManage(s);
+        });
+        UILabel rv = text(s, Math.round(st.radius) + " m", 324, y, 120, 32, 15);
+        rv.setTextAlign(TextAnchor.MiddleCenter);
+        button(s, "+", 448, y, 50, 32, () -> {
+            st.radius = Math.min(maxRadius, st.radius + (st.radius >= 20 ? 5f : 2f));
+            applyVolumeRadius(st);
+            showManage(s);
+        });
+        y += 44;
+        // Nutzungsrechte
+        text(s, L(p, "Bedienen dürfen", "Who may operate it"), 18, y, 200, 32, 14);
+        UILabel r1 = button(s, L(p, "Nur ich + Admins", "Only me + admins"), 228, y, 154, 32, () -> { st.shared = false; saveStation(st); showManage(s); });
+        UILabel r2 = button(s, L(p, "Alle Spieler", "All players"), 386, y, 112, 32, () -> { st.shared = true; saveStation(st); showManage(s); });
+        highlight(r1, !st.shared);
+        highlight(r2, st.shared);
+        y += 56;
+        // Weitere Seiten
+        button(s, "✎  " + L(p, "Anlage bearbeiten (verschieben, drehen, Gerät, Größe, Lautstärke)",
+                "Edit station (move, rotate, device, size, volume)"), 18, y, W - 36, 34, () -> {
                     if (st.editingBy >= 0 && st.editingBy != p.getDbID()) {
                         p.sendTextMessage(L(p, "Die Anlage wird gerade von jemand anderem bearbeitet.", "Someone else is editing this station."));
                         return;
                     }
-                    panelFromMenu(p, () -> {
-                        Session x = openSession(p);
-                        x.backToManage = st.id;
-                        showEditor(x, st);
-                    });
-                }));
+                    s.backToManage = st.id;
+                    showEditor(s, st);
+                    s.backToManage = st.id;
+                });
+        y += 42;
         if (canUse(p)) {
-            e.add(new Entry("overview", L(p, "Übersicht der Anlagen", "Station overview"), L(p, "Alle deine Anlagen, neue Anlage, Musikliste (wie /music)",
-                    "All your stations, new station, music list (like /music)"), false, () -> panelFromMenu(p, () -> showMenu(openSession(p)))));
+            button(s, L(p, "Übersicht der Anlagen (wie /music)", "Station overview (like /music)"), 18, y, W - 36, 34, () -> {
+                s.backToManage = st.id;
+                showMenu(s);
+            });
+            y += 42;
         }
         if (p.isAdmin()) {
-            e.add(new Entry("settings", L(p, "Plugin-Einstellungen", "Plugin settings"), L(p, "Einstellungen für alle Anlagen (nur Admin)",
-                    "Settings for all stations (admin only)"), false, () -> panelFromMenu(p, () -> {
-                        Session x = openSession(p);
-                        x.backToManage = st.id;
-                        showSettings(x);
-                    })));
-        }
-        e.add(new Entry("back", L(p, "Zurück zum Player", "Back to player"), "", false, () -> panelFromMenu(p, () -> openPlayer(p, st))));
-        show(p, st, e, again);
-    }
-
-    private void show(Player p, Station st, List<Entry> e, Runnable reopen) {
-        if (e.size() > 15) e = new ArrayList<>(e.subList(0, 15));
-        TextureAsset[] ic = new TextureAsset[e.size()];
-        String[] lab = new String[e.size()];
-        String[] tips = new String[e.size()];
-        for (int i = 0; i < e.size(); i++) {
-            ic[i] = icons.get(e.get(i).icon);
-            if (ic[i] == null) ic[i] = icons.get("info");
-            lab[i] = e.get(i).label;
-            tips[i] = e.get(i).tip;
-        }
-        Menu m = new Menu();
-        m.stationId = st.id;
-        m.entries = e;
-        m.reopen = reopen;
-        menus.put(p.getDbID(), m);
-        final List<Entry> entries = e;
-        try {
-            p.showRadialMenu(ic, null, lab, tips, null, null, false, idx -> onMenuSelect(p, st.id, entries, idx == null ? -1 : idx));
-        } catch (Throwable t) {
-            log("Radialmenue konnte nicht geoeffnet werden: " + t);
-            p.sendTextMessage(L(p, "Das Menü konnte nicht geöffnet werden.", "The menu could not be opened."));
+            button(s, "⚙  " + L(p, "Plugin-Einstellungen (Admin)", "Plugin settings (admin)"), 18, y, W - 36, 34, () -> {
+                s.backToManage = st.id;
+                showSettings(s);
+            });
         }
     }
-
-    private void onMenuSelect(Player p, int stationId, List<Entry> entries, int idx) {
-        synchronized (lock) {
-            Menu m = menus.get(p.getDbID());
-            if (m == null || m.entries != entries) return;          // veraltetes Menue
-            if (idx < 0 || idx >= entries.size()) {
-                menus.remove(p.getDbID());
-                return;
-            }
-            Station st = stations.get(stationId);
-            if (st == null || !isOwnerOrAdmin(p, st)) {
-                menus.remove(p.getDbID());
-                try { p.hideRadialMenu(false); } catch (Throwable t) { /* ignorieren */ }
-                return;
-            }
-            Entry e = entries.get(idx);
-            try {
-                e.action.run();
-            } catch (Throwable t) {
-                log("Fehler im Menue: " + t);
-            }
-            Menu now = menus.get(p.getDbID());
-            if (now != m) return;                                     // Aktion hat ein anderes Menue geoeffnet
-            if (e.keepOpen && m.reopen != null) {
-                m.reopen.run();
-            } else {
-                menus.remove(p.getDbID());
-                try { p.hideRadialMenu(false); } catch (Throwable t) { /* ignorieren */ }
-            }
-        }
-    }
-
-
-
-
-
-
-
-
-
-
-
-
-
 
     // ------------------------------------------------------------------ Oberflaeche (/music)
 
-    private enum Mode { MENU, EDIT, MUSIC, SETTINGS, CONSENT, PLAYER }
+    private enum Mode { MENU, EDIT, MUSIC, SETTINGS, CONSENT, PLAYER, MANAGE }
 
     private static final class Session {
+        boolean escBlocked;                                   // ESC fuer das Spiel gesperrt, solange ein Fenster offen ist
+        float ox, oy;                                         // Versatz des Inhalts im einheitlichen Fenster
+        boolean keepEscBlocked;                               // per ESC geschlossen: Freigabe erst nach dem Loslassen
         final Player player;
         Mode mode = Mode.MENU;
         UILabel panel;
@@ -2466,15 +2465,45 @@ public class MusicPlugin extends Plugin implements Listener {
         if (s.panel != null) {
             try { s.player.removeUIElement(s.panel); } catch (Exception e) { /* ignorieren */ }
         }
+        s.ox = 0;
+        s.oy = 0;
         s.actions.clear();
         s.evActions.clear();
         s.panel = panel;
         s.player.addUIElement(panel);
+        if (!s.escBlocked) {
+            // ESC soll nur unser Fenster schliessen und nicht zusaetzlich das Spielmenue oeffnen. Das Plugin
+            // bekommt die Taste trotzdem (registerKeys), das Spiel verarbeitet sie solange nicht.
+            try {
+                s.player.disableClientsideInput("Menu");   // nur die Menue-Aktion, ESC bleibt fuer Konsole/Chat nutzbar
+                s.escBlocked = true;
+            } catch (Throwable e) {
+                // aeltere Spielversion: dann eben mit Spielmenue
+            }
+        }
+    }
+
+    /**
+     * Einheitliches Fenster in der Groesse des Player-Fensters: Titel links oben, "Zurueck" (optional) und "X"
+     * immer an derselben Stelle, Fusszeile. Der Inhalt (cw breit) wird mittig darunter gesetzt.
+     */
+    private void frame(Session s, String title, float cw, Runnable back, Runnable close) {
+        swapPanel(s, newPanel(PW, PH));
+        UILabel head = text(s, "<color=#D9BF8C><size=20><b>" + esc(title) + "</b></size></color>", 18, 10, 560, 32, 13);
+        head.setRichTextEnabled(true);
+        if (back != null) button(s, L(s, "Zurück", "Back"), PW - 170, 12, 100, 30, back);
+        UILabel x = button(s, "X", PW - 60, 12, 42, 30, close != null ? close : () -> closeSession(s));
+        danger(x);
+        UILabel line = text(s, "", 14, 50, PW - 28, 1, 1);
+        line.setBackgroundColor(0.24f, 0.25f, 0.28f, 1f);
+        decorate(s, PW, PH);
+        s.ox = Math.max(0, (PW - cw) / 2);
+        s.oy = 10;
     }
 
     private UILabel text(Session s, String t, float x, float y, float w, float h, float size) {
         UILabel l = new UILabel(t);
-        l.setPosition(x, y, false);
+        l.setPosition(x + s.ox, y + s.oy, false);
         l.setSize(w, h, false);
         l.setFontSize(size);
         l.setFontColor(1f, 1f, 1f, 1f);
@@ -2497,7 +2526,7 @@ public class MusicPlugin extends Plugin implements Listener {
 
     private UILabel button(Session s, String t, float x, float y, float w, float h, Runnable action) {
         UILabel l = new UILabel(t);
-        l.setPosition(x, y, false);
+        l.setPosition(x + s.ox, y + s.oy, false);
         l.setSize(w, h, false);
         l.setFontSize(14);
         l.setFontColor(1f, 1f, 1f, 1f);
@@ -2521,6 +2550,7 @@ public class MusicPlugin extends Plugin implements Listener {
         if (parent != s.panel) {
             s.panel.removeChild(l);
             parent.addChild(l);
+            l.setPosition(x, y, false);                     // im Unterelement ohne Fenster-Versatz
         }
         return l;
     }
@@ -2607,7 +2637,35 @@ public class MusicPlugin extends Plugin implements Listener {
             case SETTINGS: showSettings(s); break;
             case CONSENT: showConsent(s); break;
             case PLAYER: showPlayer(s); break;
+            case MANAGE: showManage(s); break;
             default: showMenu(s); break;
+        }
+    }
+
+    /**
+     * Stiller 2D-Dauerton mit setGameMusicFade(1), solange der Spieler eine laufende Anlage hoert. Haelt die
+     * Spielmusik auch dann stumm, wenn gerade kein Titel klingt (4-s-Ausblenden, Pause zwischen Titeln,
+     * Plattenwechsel der Jukebox). Ohne ihn war die Spielmusik in diesen Luecken kurz zu hoeren.
+     */
+    private void musicGuard(Player p, int id, boolean want) {
+        Sound g = guards.get(id);
+        if (want && g == null && silence != null) {
+            try {
+                Sound s = p.playSound(silence, true, 1f, 1f, null);
+                if (s != null) {
+                    s.setGameMusicFade(1f);
+                    guards.put(id, s);
+                }
+            } catch (Throwable e) {
+                // ohne Platzhalter weiter
+            }
+        } else if (!want && g != null) {
+            guards.remove(id);
+            try {
+                g.stop(true);
+            } catch (Throwable e) {
+                // Spieler evtl. getrennt
+            }
         }
     }
 
@@ -2618,13 +2676,17 @@ public class MusicPlugin extends Plugin implements Listener {
         try {
             if (s.panel != null) s.player.removeUIElement(s.panel);
             s.panel = null;
+            if (s.escBlocked && !s.keepEscBlocked) {
+                s.escBlocked = false;
+                s.player.enableClientsideInput("Menu");          // ESC wieder ans Spiel geben
+            }
             s.player.setMouseCursorVisible(false);
         } catch (Exception e) {
             // ignorieren
         }
     }
 
-    /** Zurueck: ins Radialmenue "Verwaltung der Anlage", wenn das Fenster von dort kam, sonst zur Uebersicht. */
+    /** Zurueck: zur Seite "Verwaltung der Anlage", wenn das Fenster von dort kam, sonst zur Uebersicht. */
     private void back(Session s) {
         Station st = s.backToManage >= 0 ? stations.get(s.backToManage) : null;
         if (st == null) {
@@ -2632,13 +2694,8 @@ public class MusicPlugin extends Plugin implements Listener {
             showMenu(s);
             return;
         }
-        Player p = s.player;
-        closeSession(s);
-        mainQueue.add(() -> {
-            synchronized (lock) {
-                if (p.isConnected() && stations.containsKey(st.id)) openManage(p, st);
-            }
-        });
+        s.stationId = st.id;
+        showManage(s);
     }
 
     // ---------------- Uebersicht
@@ -2653,9 +2710,7 @@ public class MusicPlugin extends Plugin implements Listener {
         list.sort(Comparator.comparingInt(st -> st.id));
         int pages = Math.max(1, (list.size() + PAGE - 1) / PAGE);
         s.page = Math.max(0, Math.min(s.page, pages - 1));
-        swapPanel(s, newPanel(520, 520));
-        text(s, L(s, "Musikanlagen", "Music stations"), 10, 8, 400, 26, 18);
-        button(s, "X", 482, 8, 28, 26, () -> closeSession(s));
+        frame(s, L(s, "Musikanlagen", "Music stations"), 520, s.backToManage >= 0 ? () -> back(s) : null, null);
         text(s, admin ? L(s, "Admin-Ansicht: alle Anlagen (" + stations.size() + ")", "Admin view: all stations (" + stations.size() + ")")
                 : L(s, "Deine Anlagen: " + countOwned(p.getUID()) + " von " + maxPerPlayer, "Your stations: " + countOwned(p.getUID()) + " of " + maxPerPlayer),
                 10, 40, 500, 22, 13);
@@ -2693,7 +2748,6 @@ public class MusicPlugin extends Plugin implements Listener {
         }
         UILabel hint = text(s, L(s, "Bedienen: Anlage anschauen und F drücken.", "Operate: look at a station and press F."), 10, 472, 500, 20, 12);
         hint.setFontColor(0.85f, 0.75f, 0.55f, 1f);
-        decorate(s, 520, 520);
     }
 
     private void deleteStation(Station st) {
@@ -2897,7 +2951,7 @@ public class MusicPlugin extends Plugin implements Listener {
         y += 38;
         y = row(s, y, L(s, "Größe", "Size"), Math.round(d.scale * 100) + " %",
                 () -> { d.scale = Math.max(0.3f, Math.round((d.scale - 0.1f) * 10f) / 10f); updatePreview(s); buildEditorUI(s); },
-                () -> { d.scale = Math.min(4f, Math.round((d.scale + 0.1f) * 10f) / 10f); updatePreview(s); buildEditorUI(s); });
+                () -> { d.scale = Math.min(5f, Math.round((d.scale + 0.1f) * 10f) / 10f); updatePreview(s); buildEditorUI(s); });
         y = row(s, y, L(s, "Hörradius", "Hearing radius"), Math.round(d.radius) + " m",
                 () -> { d.radius = Math.max(minRadius, d.radius - (d.radius > 20 ? 5f : 1f)); buildEditorUI(s); },
                 () -> { d.radius = Math.min(maxRadius, d.radius + (d.radius >= 20 ? 5f : 1f)); buildEditorUI(s); });
@@ -3049,9 +3103,7 @@ public class MusicPlugin extends Plugin implements Listener {
         Player p = s.player;
         List<Library.Track> all = lib.all;
         float W = 520, H = 600;
-        swapPanel(s, newPanel(W, H));
-        text(s, L(s, "Musik", "Music"), 10, 8, 300, 26, 18);
-        button(s, L(s, "Zurück", "Back"), 420, 8, 90, 26, () -> showMenu(s));
+        frame(s, L(s, "Musik", "Music"), W, () -> showMenu(s), null);
         text(s, L(s, all.size() + " Titel, auf allen Anlagen verfügbar", all.size() + " tracks, available on all stations"), 10, 40, 500, 22, 13);
         UILabel info = text(s, p.isAdmin()
                 ? L(s, "Neue Musik: MP3-Dateien (mit Lizenz!) in den Ordner Plugins/Musik/music legen und dann \"Neu einlesen\" drücken. Freie Musik z. B.: " + PIXABAY,
@@ -3080,7 +3132,6 @@ public class MusicPlugin extends Plugin implements Listener {
             pl.setTextAlign(TextAnchor.MiddleCenter);
             button(s, ">", 450, H - 70, 60, 28, s.musicPage < pages - 1 ? () -> { s.musicPage++; showMusic(s); } : null);
         }
-        decorate(s, W, H);
     }
 
     /** Ordner music neu einlesen (Admin). Anlagen mit entferntem Titel springen auf den naechsten. */
@@ -3122,10 +3173,8 @@ public class MusicPlugin extends Plugin implements Listener {
             showMenu(s);
             return;
         }
-        float W = 480, H = 640;
-        swapPanel(s, newPanel(W, H));
-        text(s, L(s, "Einstellungen (Admin)", "Settings (admin)"), 10, 8, 300, 26, 18);
-        button(s, L(s, "Zurück", "Back"), 380, 8, 90, 26, () -> back(s));
+        float W = 480, H = 620;
+        frame(s, L(s, "Einstellungen (Admin)", "Settings (admin)"), W, () -> back(s), null);
         float y = 44;
         y = setRow(s, y, L(s, "Max. Anlagen pro Spieler", "Max. stations per player"), String.valueOf(maxPerPlayer),
                 () -> maxPerPlayer = Math.max(1, maxPerPlayer - 1), () -> maxPerPlayer = Math.min(MAX_PER_PLAYER_LIMIT, maxPerPlayer + 1));
@@ -3174,7 +3223,6 @@ public class MusicPlugin extends Plugin implements Listener {
             pl.setTextAlign(TextAnchor.MiddleCenter);
             button(s, ">", 410, H - 70, 60, 28, s.setPage < pages - 1 ? () -> { s.setPage++; showSettings(s); } : null);
         }
-        decorate(s, W, H);
     }
 
     private float setRow(Session s, float y, String label, String value, Runnable minus, Runnable plus) {
@@ -3385,7 +3433,7 @@ public class MusicPlugin extends Plugin implements Listener {
             lightIntensity = clampF(gf(p, "lightIntensity", lightIntensity), 0f, 20f);
             seekDelay = clampF(gf(p, "seekDelay", seekDelay), 0f, 10f);
             for (String k : p.stringPropertyNames()) {
-                if (k.startsWith("scale.")) defaultScale.put(k.substring(6), clampF(gf(p, k, 1f), 0.3f, 4f));
+                if (k.startsWith("scale.")) defaultScale.put(k.substring(6), clampF(gf(p, k, 1f), 0.3f, 5f));
             }
             nextId = Math.max(1, gi(p, "nextId", 1));
             allowed.clear();
@@ -3446,7 +3494,7 @@ public class MusicPlugin extends Plugin implements Listener {
                 st.y = gf(p, "y", 0);
                 st.z = gf(p, "z", 0);
                 st.yaw = gf(p, "yaw", 0);
-                st.scale = clampF(gf(p, "scale", 1f), 0.3f, 4f);
+                st.scale = clampF(gf(p, "scale", 1f), 0.3f, 5f);
                 st.radius = clampF(gf(p, "radius", defaultRadius), minRadius, maxRadius);
                 st.volume = clampF(gf(p, "volume", defaultVolume), 0.1f, 1.5f);
                 st.mode = clampI(gi(p, "mode", 0), 0, Station.MODES - 1);

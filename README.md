@@ -9,11 +9,20 @@ Plugin for Rising World (Java version): 13 animated music stations, player windo
 
 ---
 
-## Musik 1.02 – Musikanlagen für Rising World
+## Musik 1.03 – Musikanlagen für Rising World
 
 Mit diesem Plugin stellst du echte Musikanlagen in deine Welt. Anlage anschauen, F drücken und im Player-Fenster bedienen. Die Musik hört nur, wer in der Nähe ist. Solange man eine laufende Anlage hört, schweigt die Spielmusik – Schritte, Wind und Tiere bleiben hörbar.
 
 Das Plugin läuft im Einzelspieler und auf Multiplayer-Servern.
+
+### Neu in Version 1.03
+
+- „Verwaltung der Anlage“ ist jetzt eine eigene Seite statt eines Radialmenüs. Alle Fenster sind gleich groß, „Zurück“ und „X“ stehen immer an derselben Stelle.
+- ESC schließt das Plugin-Fenster, ohne dass das Spielmenü aufgeht.
+- Die Spielmusik bleibt jetzt auch in den Pausen zwischen zwei Titeln und während des Plattenwechsels der Jukebox aus.
+- Größe im Editor jetzt bis 500 %.
+- Lautsprecher-Membranen schwingen wie echte (Ring und Sicke stehen fest) und erst, wenn der Ton wirklich läuft.
+- PA-Anlage mit neuem Mischpult (Display mit Lauftitel, VU-Meter, beleuchtete Tasten), verschraubtem Ständer und schwingenden Membranen; Jukebox mit drei Lautsprechern statt Stoff; viele Flacker-Korrekturen an den Modellen.
 
 ### Neu in Version 1.02
 
@@ -97,7 +106,7 @@ Eine ausführliche Anleitung liegt bei (ANLEITUNG.txt / INSTRUCTIONS.txt).
 Die Musik muss dafür nicht neu hochgeladen werden:
 
 - Spiel bzw. Server stoppen.
-- Aus dem Zip nur Musik.jar sowie die Ordner models und icons nach Plugins\Musik kopieren und die vorhandenen Dateien überschreiben.
+- Aus dem Zip nur Musik.jar sowie die Ordner models, icons und sounds nach Plugins\Musik kopieren und die vorhandenen Dateien überschreiben.
 - Den Ordner music sowie settings.properties, zustimmungen.properties und den Ordner stations nicht anfassen. Darin liegen deine Musik, die Einstellungen, die Bestätigungen und die aufgestellten Anlagen.
 - Spiel bzw. Server starten. Alle Anlagen sind wieder da und spielen wie vorher.
 
@@ -124,11 +133,20 @@ SUF
 
 ---
 
-## Musik 1.02 – Music stations for Rising World
+## Musik 1.03 – Music stations for Rising World
 
 This plugin adds real music stations to your world. Look at a station, press F and control it in the player window. Only players nearby hear the music. While you hear a running station, the game music is muted – footsteps, wind and animals stay audible.
 
 The plugin works in singleplayer and on multiplayer servers.
+
+### New in version 1.03
+
+- "Station management" is now a page of its own instead of a radial menu. All windows have the same size, "Back" and "X" are always in the same place.
+- ESC closes the plugin window without opening the game menu.
+- Game music now also stays off in the gaps between tracks and while the jukebox changes records.
+- Size in the editor now up to 500 %.
+- Speaker cones move like real ones (ring and surround stay fixed) and only once the sound is really playing.
+- PA system with a new mixer (display with scrolling title, VU meters, lit buttons), bolted stand and moving cones; jukebox with three speakers instead of fabric; many flicker fixes on the models.
 
 ### New in version 1.02
 
@@ -212,7 +230,7 @@ A detailed manual is included (INSTRUCTIONS.txt / ANLEITUNG.txt).
 You do not need to upload your music again:
 
 - Stop the game or server.
-- From the zip, copy only Musik.jar and the folders models and icons into Plugins\Musik and overwrite the existing files.
+- From the zip, copy only Musik.jar and the folders models, icons and sounds into Plugins\Musik and overwrite the existing files.
 - Leave the music folder, settings.properties, zustimmungen.properties and the stations folder untouched. They contain your music, settings, confirmations and placed stations.
 - Start the game or server. All stations are back and play as before.
 
@@ -267,7 +285,7 @@ The models are generated with `modell-generator/build.py`. Some scripts still co
 
 ### OZ Tools
 
-Server mit [OZ Tools](https://github.com/Devidian/rw-plugin-oz-tools) (ab 0.35.0) können Musik im Plugin Manager (`/ozt config`) auf Updates prüfen und aktualisieren. Das Release-Paket `Musik.zip` enthält genau den Ordner `Musik` mit einer einzigen `Musik.jar`; die Version in `plugin.yml` entspricht dem Release-Tag (`v1.02` → `1.02`). Der Ordner `music` enthält eine leere `.ozkeep`, damit Updates die Musik nicht anfassen.
+Server mit [OZ Tools](https://github.com/Devidian/rw-plugin-oz-tools) (ab 0.35.0) können Musik im Plugin Manager (`/ozt config`) auf Updates prüfen und aktualisieren. Das Release-Paket `Musik.zip` enthält genau den Ordner `Musik` mit einer einzigen `Musik.jar`; die Version in `plugin.yml` entspricht dem Release-Tag (`v1.03` → `1.03`). Der Ordner `music` enthält eine leere `.ozkeep`, damit Updates die Musik nicht anfassen.
 Servers running OZ Tools (0.35.0+) can check for and install updates in the Plugin Manager. `Musik.zip` contains exactly the `Musik` folder with a single `Musik.jar`; the `plugin.yml` version matches the release tag. The `music` folder ships an empty `.ozkeep` so updates leave the music untouched.
 
 Katalog-Eintrag / catalog entry (`externalPlugins`):

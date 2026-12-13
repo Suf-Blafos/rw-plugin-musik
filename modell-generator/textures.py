@@ -93,6 +93,16 @@ def fabric(c1, c2, seed, stripes=0):
     return to_img(np.array(c1) * (1 - t) + np.array(c2) * t)
 
 
+def stoff_ruhig(c1, c2, seed):
+    """Stoff ohne feine Struktur: nur weiche, grossflaechige Helligkeitsunterschiede (flimmert nicht)."""
+    from PIL import ImageFilter
+    r = np.random.default_rng(seed)
+    n = Image.fromarray((r.random((N // 8, N // 8)) * 255).astype(np.uint8)).resize((N, N), Image.BICUBIC)
+    n = np.asarray(n.filter(ImageFilter.GaussianBlur(N / 40)), np.float32) / 255
+    t = np.clip(0.30 + (n - 0.5) * 0.6, 0, 1)[..., None]
+    return to_img(np.array(c1) * (1 - t) + np.array(c2) * t)
+
+
 def cone(cone_c, surround_c, cap_c, rings=6):
     y, x = np.mgrid[0:N, 0:N].astype(np.float32)
     rr = np.sqrt((x - N / 2) ** 2 + (y - N / 2) ** 2) / (N / 2)
@@ -216,31 +226,23 @@ def led(c):
 
 
 def skala_breit():
-    from PIL import ImageDraw, ImageFont
+    """Glasskala des alten Radios, bewusst schlicht: zwei kraeftige Skalen ohne Beschriftung, keine feinen
+    Linien und kein duenner Rahmen (feine Linien/Schrift flimmerten und waren kaum lesbar)."""
+    from PIL import ImageDraw
     w, h = 1024, 192
     y, x = np.mgrid[0:h, 0:w].astype(np.float32)
     img = np.zeros((h, w, 3), np.float32) + np.array((0.97, 0.88, 0.62))
     img *= (1.06 - 0.22 * (((x - w / 2) / (w / 2)) ** 2 * 0.6 + ((y - h / 2) / (h / 2)) ** 2))[..., None]
     im = Image.fromarray((np.clip(img, 0, 1) * 255).astype(np.uint8))
     d = ImageDraw.Draw(im)
-    try:
-        f = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 17)
-        fs = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 13)
-    except Exception:
-        f = fs = ImageFont.load_default()
     ink = (92, 52, 22)
-    bands = [("UKW", 30), ("KW", 70), ("MW", 112), ("LW", 152)]
-    for name, yy in bands:
-        d.text((14, yy - 10), name, fill=ink, font=f)
-        d.line([(70, yy), (w - 24, yy)], fill=ink, width=2)
-        for i in range(48):
-            xx = 74 + i * (w - 104) / 47
-            L = 9 if i % 4 == 0 else 5
-            d.line([(xx, yy - L), (xx, yy + L)], fill=ink, width=2 if i % 4 == 0 else 1)
-            if i % 8 == 0 and i < 47:
-                d.text((xx - 8, yy + 10), str(87 + i // 2) if name == "UKW" else str(i * 3 + 5), fill=(120, 75, 35), font=fs)
-    d.rectangle([(0, 0), (w - 1, h - 1)], outline=(150, 105, 50), width=3)
-    d.line([(640, 8), (640, h - 8)], fill=(200, 30, 20), width=4)
+    for yy in (62, 130):
+        d.line([(60, yy), (w - 60, yy)], fill=ink, width=8)
+        for i in range(13):
+            xx = 60 + i * (w - 120) / 12
+            L = 24 if i % 3 == 0 else 14
+            d.line([(xx, yy - L), (xx, yy + L)], fill=ink, width=8 if i % 3 == 0 else 6)
+    d.line([(640, 18), (640, h - 18)], fill=(200, 30, 20), width=10)
     return im
 
 
@@ -479,6 +481,7 @@ def make_all(outdir):
         "gitter_fein": perforated((0.22, 0.22, 0.24), (0.03, 0.03, 0.03), pitch=10, rad=3.3),
         "stoff_braun": fabric((0.42, 0.30, 0.19), (0.26, 0.17, 0.10), 8),
         "stoff_gold": fabric((0.74, 0.62, 0.38), (0.50, 0.38, 0.20), 9, stripes=14),
+        "stoff_gold_ruhig": stoff_ruhig((0.80, 0.66, 0.36), (0.58, 0.44, 0.22), 9),
         "membran_schwarz": cone((0.13, 0.13, 0.14), (0.06, 0.06, 0.06), (0.20, 0.20, 0.22)),
         "membran_grau": cone((0.32, 0.32, 0.33), (0.08, 0.08, 0.08), (0.55, 0.55, 0.58)),
         "hochtoener": dome((0.80, 0.80, 0.82)),
@@ -516,6 +519,10 @@ def make_all(outdir):
         "gold_matt": gold_matt(),
         "metall_061": metall_061(),
         "metall_dunkel_glatt": Image.new("RGB", (8, 8), (62, 62, 66)),
+        "kappe_blau": Image.new("RGB", (8, 8), (40, 110, 220)),
+        "kappe_gelb": Image.new("RGB", (8, 8), (235, 185, 30)),
+        "pa_typenschild": typenschild("RW-Soundpult V " + PLUGIN_VERSION),
+        "loch_schwarz": Image.new("RGB", (8, 8), (4, 4, 5)),
         "haut": haut(),
         "spiegel": spiegel(),
         "blech_rost": blech_rost(),
@@ -1082,6 +1089,24 @@ def _metall(layer, tilepx):
     ratio = a[..., :3].mean(-1, keepdims=True) / base
     rgb = np.clip(np.asarray(tl, np.float32) / 255 * ratio, 0, 1)
     return Image.fromarray((np.concatenate([rgb, a[..., 3:]], -1) * 255).astype(np.uint8), "RGBA")
+
+
+# Aktuelle Plugin-Version (wie in plugin.yml). Steht u. a. auf dem Typenschild des PA-Mischpults
+# ("RW-Soundpult V <Version>"). Bei JEDEM neuen Release hier und in plugin.yml anpassen, Texturen neu erzeugen.
+PLUGIN_VERSION = "1.03"
+
+
+def typenschild(text):
+    """Schwarzes Schild mit silberner Schrift und feinem Rahmen (Rueckseite des Mischpults)."""
+    from PIL import ImageDraw, ImageFont
+    W_, H_ = 1000, 100
+    im = Image.new("RGB", (W_, H_), (18, 18, 20))
+    d = ImageDraw.Draw(im)
+    # (kein heller Rahmen: duenne helle Linien flimmern im Spiel)
+    f = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 52)
+    bb = d.textbbox((0, 0), text, font=f)
+    d.text(((W_ - (bb[2] - bb[0])) / 2 - bb[0], (H_ - (bb[3] - bb[1])) / 2 - bb[1]), text, font=f, fill=(200, 200, 205))
+    return im
 
 
 def metall_061():

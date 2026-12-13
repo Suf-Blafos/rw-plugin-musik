@@ -1,4 +1,4 @@
-MUSIK 1.02 - ANLEITUNG   (English: INSTRUCTIONS.txt)
+MUSIK 1.03 - ANLEITUNG   (English: INSTRUCTIONS.txt)
 by SUF - der Programmcode wurde mit Hilfe von Claude (KI von Anthropic) erstellt
 ============================================================
 
@@ -17,6 +17,28 @@ RECHTLICHER HINWEIS / HAFTUNGSAUSSCHLUSS - BITTE ZUERST LESEN
  - Der Autor (SUF) stellt nur den Player zur Verfuegung und uebernimmt - soweit gesetzlich zulaessig - keine Haftung
    fuer die Nutzung des Plugins, insbesondere nicht fuer Rechtsverletzungen durch abgespielte Inhalte. Das Plugin
    wird ohne Gewaehr bereitgestellt.
+
+NEU IN VERSION 1.03
+ - "Verwaltung der Anlage" ist jetzt eine eigene Seite statt eines Radialmenues: Hoerradius, wer bedienen darf,
+   Anlage bearbeiten, Uebersicht der Anlagen und (Admin) Plugin-Einstellungen auf einen Blick.
+ - Alle Fenster sind gleich gross; "Zurueck" und "X" stehen immer an derselben Stelle. Die Uebersicht der Anlagen hat
+   ein "Zurueck", wenn man aus der Verwaltung kommt. Unten rechts steht die Plugin-Version.
+ - ESC schliesst das Fenster des Plugins, ohne dass das Spielmenue aufgeht.
+ - Spielmusik: bleibt jetzt auch in den kurzen Pausen zwischen zwei Titeln und waehrend des Plattenwechsels der
+   Jukebox aus (stiller Platzhalter-Sound sounds/stille.mp3).
+ - Groesse im Editor jetzt bis 500 % (vorher 400 %).
+ - Lautsprecher-Membranen bewegen sich wie echte: Zierring und Sicke stehen fest, nur Membran und Staubkappe
+   schwingen - und erst, wenn der Ton wirklich laeuft (nicht waehrend Plattenwechsel oder Titelpause).
+ - PA-Anlage: neues Mischpult als Pultkeil mit Display (laufender Titel), zwei VU-Metern, 8 Kanaelen, beleuchteten
+   Tasten und Typenschild; Mischpult-Staender im Boden verschraubt; echte Bassreflex-Oeffnungen; die Membranen
+   von Subwoofern und Topteilen schwingen mit.
+ - Jukebox: statt Stoffbespannung drei Lautsprecher (Hoch-, Mittel-, Tieftoener) hinter dem Chromrahmen; Rueckwand
+   des Plattenregals in Metall.
+ - Lautsprecher: echte Bassreflex-Oeffnung.
+ - Spieluhr: Samt im Deckel ohne Flimmern, Innenlicht waermer und dezenter.
+ - Radio alt: ruhigere Senderskala.
+ - Weniger Flimmern beim Bewegen: feine helle Kanten und Linien an Stereoanlagen, TV, Wanddisplay, Orgel und
+   Mischpult entfernt.
 
 NEU IN VERSION 1.02
  - OZ Tools: Musik laesst sich ueber den Plugin Manager von OZ Tools aktualisieren (siehe INSTALLATION).
@@ -59,7 +81,7 @@ NEU IN VERSION 1.01
  - Wanddisplay: ohne Fortschrittspunkt, zeigt stattdessen die Liedlaenge.
 
 UPDATE (von 1.0 oder 1.01)
- - Spiel bzw. Server stoppen, Musik.jar, models\ und icons\ ersetzen, Server starten. Anlagen, Musik, Einstellungen
+ - Spiel bzw. Server stoppen, Musik.jar, models\, icons\ und sounds\ ersetzen, Server starten. Anlagen, Musik, Einstellungen
    und Bestaetigungen bleiben erhalten. Vorhandene Anlagen funktionieren unveraendert weiter.
 
 WAS IST DAS?
@@ -74,7 +96,7 @@ INSTALLATION
  Einzelspieler/Host: Spiel beenden, Ordner "Musik" nach ...\RisingWorld\Plugins\ kopieren, sodass
                      ...\RisingWorld\Plugins\Musik\Musik.jar entsteht. Spiel starten.
  Server:             Server stoppen, Ordner "Musik" in den Plugins-Ordner des Servers kopieren, Server starten.
- Update:             Musik.jar, models\ und icons\ ersetzen. stations\, music\ (mit allen Unterordnern),
+ Update:             Musik.jar, models\, icons\ und sounds\ ersetzen. stations\, music\ (mit allen Unterordnern),
                      settings.properties und zustimmungen.properties behalten (Anlagen, Musik und Playlists,
                      Einstellungen, Bestaetigungen der Spieler).
  Nach einem Update:  Server lieber neu starten als "refreshplugins" (sonst koennen offene Fenster leere
@@ -94,12 +116,12 @@ SCHNELLSTART
  3. Anlage anschauen, F druecken: das Player-Fenster geht auf > Abspielen. Nochmal F oder X schliesst es.
  Wandgeraete (Wanddisplay, Schalttafel, Trichterlautsprecher, TV): Fadenkreuz auf eine Wand richten, im Editor
  "Ans Fadenkreuz" druecken.
- Masse: 1 m = 2 Bloecke. Groesse im Editor 30 % bis 400 %.
+ Masse: 1 m = 2 Bloecke. Groesse im Editor 30 % bis 500 %.
 
 DIE GERAETE (Animationen nur waehrend Musik laeuft, ausser der Antenne)
  Stereoanlage          blaue Spektrum-Anzeige, Leuchtring am Knopf leuchtet                        (Grundgroesse 160 %)
  PA-Anlage             Mischpult: LEDs leuchten, Lichtband wechselt alle 10 s die Farbe; Boxen zum Publikum,
-                       der DJ steht vorne am Mischpult                                               (190 %)
+                       der DJ steht vorne am Mischpult; Display mit Titel, VU-Meter, Membranen schwingen (190 %)
  Lautsprecher          Standbox aus schwarz gebeizter Esche, Hochtoener und zwei Tieftoener; die Membranen
                        pumpen, die LED-Leiste unten leuchtet blau                                     (200 %)
  Lautsprecher klein    Membranen pumpen, LED leuchtet                                                (250 %)
@@ -135,13 +157,13 @@ DAS PLAYER-FENSTER (F auf eine Anlage)
  Haben mehrere Spieler das Fenster derselben Anlage offen, sehen alle jede Aenderung sofort.
  Lange Listen haben einen Scrollbalken (Mausrad). Falls das Scrollen nicht klappt: scrollLists=false (Blaettern).
 
-VERWALTUNG DER ANLAGE (Knopf im Player-Fenster, Radialmenue, nur Besitzer und Admin)
- Radius + / Radius -
- Nutzungsrechte: Nur ich / Alle    "Alle" = jeder Spieler, auch Besucher, darf die Anlage bedienen
+VERWALTUNG DER ANLAGE (Knopf im Player-Fenster, eigene Seite, nur Besitzer und Admin)
+ Hoerradius - / +
+ Bedienen duerfen: Nur ich + Admins / Alle Spieler   "Alle Spieler" = jeder, auch Besucher, darf die Anlage bedienen
  Anlage bearbeiten                 Editor fuer genau diese Anlage (Position, Drehung, Geraet, Groesse, Radius, Lautstaerke)
  Uebersicht der Anlagen            wer /music nutzen darf: alle eigenen Anlagen, neue Anlage, Musikliste
  Plugin-Einstellungen              nur Admin: Einstellungen fuer alle Anlagen
- Zurueck zum Player
+ Zurueck zum Player (oben rechts), X oder ESC schliesst das Fenster
 
 WER DARF WAS?
  - Admins: alles, beliebig viele Anlagen. Musik in den Ordner legen kann nur der Admin.

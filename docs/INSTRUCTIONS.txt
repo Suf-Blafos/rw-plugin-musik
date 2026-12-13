@@ -1,4 +1,4 @@
-MUSIK 1.02 - INSTRUCTIONS   (Deutsch: ANLEITUNG.txt)
+MUSIK 1.03 - INSTRUCTIONS   (Deutsch: ANLEITUNG.txt)
 by SUF - the program code was created with the help of Claude (AI by Anthropic)
 ============================================================
 
@@ -17,6 +17,26 @@ LEGAL NOTICE / DISCLAIMER - PLEASE READ FIRST
  - The author (SUF) only provides the player and accepts - to the extent permitted by law - no liability for the use
    of the plugin, in particular not for infringements caused by played content. The plugin is provided "as is",
    without warranty.
+
+NEW IN VERSION 1.03
+ - "Station management" is now a page of its own instead of a radial menu: hearing radius, who may operate it,
+   edit station, station overview and (admin) plugin settings at a glance.
+ - All windows have the same size; "Back" and "X" are always in the same place. The station overview has a "Back"
+   when opened from the management page. The plugin version is shown bottom right.
+ - ESC closes the plugin window without opening the game menu.
+ - Game music now also stays off during the short gaps between tracks and while the jukebox changes records
+   (silent placeholder sound sounds/stille.mp3).
+ - Size in the editor now up to 500 % (was 400 %).
+ - Speaker cones move like real ones: trim ring and surround stay fixed, only cone and dust cap move - and only
+   once the sound is really playing (not during a record change or track gap).
+ - PA system: new mixer as a desk wedge with display (scrolling title), two VU meters, 8 channels, lit buttons and
+   type plate; mixer stand bolted to the floor; real bass reflex ports; subwoofer and top cones move.
+ - Jukebox: three speakers (tweeter, mid, woofer) behind the chrome frame instead of fabric; metal back wall in the
+   record rack.
+ - Speaker: real bass reflex port.
+ - Music box: velvet in the lid without flicker, inner light warmer and softer.
+ - Old radio: calmer tuning dial.
+ - Less flicker while moving: fine bright edges and lines on stereos, TV, wall display, organ and mixer removed.
 
 NEW IN VERSION 1.02
  - OZ Tools: Musik can be updated through the OZ Tools Plugin Manager (see INSTALLATION).
@@ -58,7 +78,7 @@ NEW IN VERSION 1.01
  - Wall display: no progress dot any more, shows the duration instead.
 
 UPDATE (from 1.0 or 1.01)
- - Stop the game or server, replace Musik.jar, models\ and icons\, start the server. Stations, music, settings and
+ - Stop the game or server, replace Musik.jar, models\, icons\ and sounds\, start the server. Stations, music, settings and
    confirmations are kept. Existing stations keep working unchanged.
 
 WHAT IS IT?
@@ -73,7 +93,7 @@ INSTALLATION
  Single player/host: quit the game, copy the "Musik" folder into ...\RisingWorld\Plugins\ so that you get
                      ...\RisingWorld\Plugins\Musik\Musik.jar. Start the game.
  Server:             stop the server, copy the "Musik" folder into the server's Plugins folder, start the server.
- Update:             replace Musik.jar, models\ and icons\. Keep stations\, music\ (with all subfolders),
+ Update:             replace Musik.jar, models\, icons\ and sounds\. Keep stations\, music\ (with all subfolders),
                      settings.properties and zustimmungen.properties (stations, music and playlists, settings,
                      players' confirmations).
  After an update:    better restart the server than use "refreshplugins" (open windows may show "null" texts).
@@ -92,7 +112,7 @@ QUICK START
  3. Look at the station and press F: the player window opens > Play. F again or X closes it.
  Wall devices (wall display, switch panel, horn speaker, TV): aim the crosshair at a wall, press "To crosshair" in
  the editor.
- Sizes: 1 m = 2 blocks. Size in the editor 30 % to 400 %.
+ Sizes: 1 m = 2 blocks. Size in the editor 30 % to 500 %.
 
 DEVICES (animations only while music plays, except the antenna)
  Stereo system     blue spectrum display, glowing light ring on the knob                      (default size 160 %)
@@ -134,13 +154,13 @@ PLAYER WINDOW (F on a station)
  If several players have the window of the same station open, everyone sees every change immediately.
  Long lists have a scroll bar (mouse wheel). If scrolling does not work: scrollLists=false (pages).
 
-STATION MANAGEMENT (button in the player window, radial menu, owner and admin only)
- Radius + / Radius -
- Usage rights: only me / everyone  "everyone" = every player, including visitors, may operate the station
+STATION MANAGEMENT (button in the player window, a page of its own, owner and admin only)
+ Hearing radius - / +
+ Who may operate it: only me + admins / all players   "all players" = everyone, including visitors
  Edit station                      editor for exactly this station (position, rotation, device, size, radius, volume)
  Station overview                  players allowed to use /music: all their stations, new station, music list
  Plugin settings                   admin only: settings for all stations
- Back to player
+ Back to player (top right), X or ESC closes the window
 
 PERMISSIONS
  - Admins: everything, unlimited stations. Only the admin can put music files into the folder.
