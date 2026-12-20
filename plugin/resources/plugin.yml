@@ -1,6 +1,6 @@
 name: Musik
 main: musik.MusicPlugin
-version: "1.03"
+version: "1.04"
 author: SUF
 description: "Musikanlagen (13 Geraete) mit Player-Fenster (F), Playlists aus Unterordnern, Musik vom Admin, Deutsch/Englisch"
 website: https://github.com/Suf-Blafos/rw-plugin-musik

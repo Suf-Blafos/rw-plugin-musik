@@ -1,4 +1,4 @@
-MUSIK 1.03 - INSTRUCTIONS   (Deutsch: ANLEITUNG.txt)
+MUSIK 1.04 - INSTRUCTIONS   (Deutsch: ANLEITUNG.txt)
 by SUF - the program code was created with the help of Claude (AI by Anthropic)
 ============================================================
 
@@ -17,6 +17,16 @@ LEGAL NOTICE / DISCLAIMER - PLEASE READ FIRST
  - The author (SUF) only provides the player and accepts - to the extent permitted by law - no liability for the use
    of the plugin, in particular not for infringements caused by played content. The plugin is provided "as is",
    without warranty.
+
+NEW IN VERSION 1.04   (requires Rising World 0.9.4.5 or newer)
+ - Progress bar in the player window with elapsed time and total length. Clicking the bar jumps to that point in
+   the track - for all listeners of the station.
+ - Players who come into range later join at the right point: as soon as the track is really playing on their
+   side, the audio is aligned with the station's clock (even after a long loading time). Bar and music match.
+ - Exact track lengths: the length the game measures while playing replaces the estimate from the MP3 file
+   (important for variable bitrate MP3s) and is stored in music\laengen.properties.
+ - Shorter transitions: if the length is known exactly, the next track follows after about 1 second instead of 4.
+ - Tracks the game cannot play (broken or unsupported file) are skipped and named in the log.
 
 NEW IN VERSION 1.03
  - "Station management" is now a page of its own instead of a radial menu: hearing radius, who may operate it,
@@ -89,7 +99,7 @@ WHAT IS IT?
  players nearby hear the music. While you listen to a playing station, the game music is off (footsteps, wind,
  animals etc. remain).
 
-INSTALLATION
+INSTALLATION   (Musik 1.04 requires Rising World 0.9.4.5 or newer)
  Single player/host: quit the game, copy the "Musik" folder into ...\RisingWorld\Plugins\ so that you get
                      ...\RisingWorld\Plugins\Musik\Musik.jar. Start the game.
  Server:             stop the server, copy the "Musik" folder into the server's Plugins folder, start the server.
@@ -146,8 +156,8 @@ DEVICES (animations only while music plays, except the antenna)
 PLAYER WINDOW (F on a station)
  Left:       playlists ("All tracks" and the subfolders of music) and "Rescan music" (at most every 10 s)
  Middle:     track list of the selected playlist; click a track to play it, the current one is highlighted
- Bottom:     "Now playing" with full title, artist and duration, Previous, Play/Pause, Stop, Next,
-             volume - and +
+ Bottom:     "Now playing" with full title, artist, progress bar (elapsed / total, click the bar to jump to
+             that point), Previous, Play/Pause, Stop, Next, volume - and +
  Modes:      Repeat playlist | Repeat song | Song once (then stop) | Playlist once (then stop) | Shuffle
  Jukebox:    while the record is being changed it shows "Changing record ..."
  Top:        "Station management" (owner and admin only), X closes the window

@@ -1,4 +1,4 @@
-MUSIK 1.03 - ANLEITUNG   (English: INSTRUCTIONS.txt)
+MUSIK 1.04 - ANLEITUNG   (English: INSTRUCTIONS.txt)
 by SUF - der Programmcode wurde mit Hilfe von Claude (KI von Anthropic) erstellt
 ============================================================
 
@@ -17,6 +17,17 @@ RECHTLICHER HINWEIS / HAFTUNGSAUSSCHLUSS - BITTE ZUERST LESEN
  - Der Autor (SUF) stellt nur den Player zur Verfuegung und uebernimmt - soweit gesetzlich zulaessig - keine Haftung
    fuer die Nutzung des Plugins, insbesondere nicht fuer Rechtsverletzungen durch abgespielte Inhalte. Das Plugin
    wird ohne Gewaehr bereitgestellt.
+
+NEU IN VERSION 1.04   (benoetigt Rising World ab 0.9.4.5)
+ - Fortschrittsbalken im Player-Fenster mit gespielter Zeit und Gesamtlaenge. Ein Klick auf den Balken springt an
+   diese Stelle im Titel - fuer alle Zuhoerer der Anlage.
+ - Wer spaeter in Hoerweite kommt, steigt an der richtigen Stelle ein: Sobald der Titel beim Spieler wirklich laeuft,
+   wird der Ton an die Uhr der Anlage angeglichen (auch bei langer Ladezeit). Balken und Musik stimmen ueberein.
+ - Exakte Liedlaengen: Die Laenge, die das Spiel beim Abspielen misst, ersetzt die Schaetzung aus der MP3-Datei
+   (wichtig bei MP3s mit variabler Bitrate) und wird in music\laengen.properties gemerkt.
+ - Kuerzere Uebergaenge: Ist die Laenge exakt bekannt, folgt der naechste Titel nach gut 1 Sekunde statt nach 4.
+ - Titel, die das Spiel nicht abspielen kann (defekte oder nicht unterstuetzte Datei), werden uebersprungen und im
+   Log genannt.
 
 NEU IN VERSION 1.03
  - "Verwaltung der Anlage" ist jetzt eine eigene Seite statt eines Radialmenues: Hoerradius, wer bedienen darf,
@@ -92,7 +103,7 @@ WAS IST DAS?
  Wiedergabe-Modi und Lautstaerke. Die Musik hoert nur, wer in der Naehe ist. Solange man eine laufende Anlage hoert,
  ist die Spielmusik aus (Schritte, Wind, Tiere usw. bleiben).
 
-INSTALLATION
+INSTALLATION   (Musik 1.04 benoetigt Rising World ab Version 0.9.4.5)
  Einzelspieler/Host: Spiel beenden, Ordner "Musik" nach ...\RisingWorld\Plugins\ kopieren, sodass
                      ...\RisingWorld\Plugins\Musik\Musik.jar entsteht. Spiel starten.
  Server:             Server stoppen, Ordner "Musik" in den Plugins-Ordner des Servers kopieren, Server starten.
@@ -149,8 +160,9 @@ DIE GERAETE (Animationen nur waehrend Musik laeuft, ausser der Antenne)
 DAS PLAYER-FENSTER (F auf eine Anlage)
  Links:      Playlists ("Alle Titel" und die Unterordner von music) und "Musik neu einlesen" (hoechstens alle 10 s)
  Mitte:      Titelliste der gewaehlten Playlist; Klick auf einen Titel spielt ihn, der laufende ist markiert
- Unten:      "Jetzt laeuft" mit vollem Titel, Interpret und Liedlaenge, Zurueck, Abspielen/Pause,
-             Stopp, Weiter, Lautstaerke - und +
+ Unten:      "Jetzt laeuft" mit vollem Titel, Interpret, Fortschrittsbalken (gespielte Zeit / Gesamtlaenge,
+             Klick auf den Balken springt an diese Stelle), Zurueck, Abspielen/Pause, Stopp, Weiter,
+             Lautstaerke - und +
  Modi:       Playlist endlos | Song endlos | Song einmal (dann Stopp) | Playlist einmal (dann Stopp) | Zufall
  Jukebox:    waehrend des Plattenwechsels steht dort "Changing record ..."
  Oben:       "Verwaltung der Anlage" (nur Besitzer und Admin), X schliesst das Fenster

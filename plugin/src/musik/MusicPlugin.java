@@ -37,6 +37,8 @@ import net.risingworld.api.events.EventMethod;
 import net.risingworld.api.events.Listener;
 import net.risingworld.api.events.player.PlayerCommandEvent;
 import net.risingworld.api.events.player.PlayerDisconnectEvent;
+import net.risingworld.api.events.player.PlayerSoundEndEvent;
+import net.risingworld.api.events.player.PlayerSoundStartEvent;
 import net.risingworld.api.events.player.PlayerGameObjectInteractionEvent;
 import net.risingworld.api.events.player.PlayerKeyEvent;
 import net.risingworld.api.events.player.PlayerSpawnEvent;
@@ -69,7 +71,7 @@ import net.risingworld.api.worldelements.Model;
  */
 public class MusicPlugin extends Plugin implements Listener {
 
-    static final String VERSION = "1.03";
+    static final String VERSION = "1.04";
 
     // ------------------------------------------------------------------ Einstellungen (settings.properties)
     private int maxPerPlayer = 3;
@@ -151,6 +153,13 @@ public class MusicPlugin extends Plugin implements Listener {
     private final Set<Integer> musicOff = new HashSet<>();                  // Spieler, bei denen die Spielmusik aus ist
     private final Map<Integer, Long> lastInteractEvent = new HashMap<>();
     private final Map<Integer, Long> pendingKey = new HashMap<>();
+    private final Set<Integer> soundStarted = new HashSet<>();               // Sound-IDs, deren Start der Client gemeldet hat
+    private boolean durationsDirty;                                         // neue exakte Laengen noch nicht gespeichert
+    private long durationsSaved;
+    /** Ab dieser Abweichung (ms) zwischen Ton beim Spieler und Uhr der Anlage wird nachgestellt. */
+    static final long SYNC_TOLERANCE_MS = 700;
+    /** Pause zwischen zwei Titeln, wenn die Laenge exakt bekannt ist (sonst FADE_MS als Sicherheitspuffer). */
+    static final long GAP_EXACT_MS = 1200;
     private final List<Object[]> pendingSeek = new ArrayList<>();           // {Station, Spieler-ID, Sound, faellig}          // F gedrueckt (Ersatzweg), Zeitpunkt
     private final ConcurrentLinkedQueue<Runnable> mainQueue = new ConcurrentLinkedQueue<>();
     private final Map<Asset, Long> latePending = new IdentityHashMap<>();
@@ -275,6 +284,7 @@ public class MusicPlugin extends Plugin implements Listener {
             for (Session s : new ArrayList<>(sessions.values())) closeSession(s);
             if (tickTimer != null) tickTimer.kill();
             if (fastTimer != null) fastTimer.kill();
+            if (durationsDirty) lib.saveDurations();
             for (Station st : stations.values()) {
                 st.freeze(System.currentTimeMillis());
                 saveStation(st);
@@ -478,6 +488,93 @@ public class MusicPlugin extends Plugin implements Listener {
         }
     }
 
+    /** Sucht die Anlage, zu der ein Sound eines Spielers gehoert (null = nicht von uns oder schon ersetzt). */
+    private Station stationOfSound(int playerId, int soundId) {
+        for (Station st : stations.values()) {
+            Sound s = st.sounds.get(playerId);
+            if (s != null && s.getID() == soundId) return st;
+        }
+        return null;
+    }
+
+    /**
+     * Der Titel laeuft beim Spieler tatsaechlich (Datei geladen). Liefert die exakte Laenge und die Startposition:
+     * Laenge uebernehmen, Ton an die Uhr der Anlage angleichen (Nachzuegler, langsames Laden).
+     */
+    @EventMethod
+    public void onSoundStart(PlayerSoundStartEvent event) {
+        if (event.isGameSound()) return;
+        int id = event.getPlayer().getDbID();
+        synchronized (lock) {
+            Station st = stationOfSound(id, event.getSoundID());
+            if (st == null) return;
+            Sound s = st.sounds.get(id);
+            soundStarted.add(s.getID());
+            Library.Track t = lib.tracks.get(st.soundTrack.get(id));
+            if (t == null) return;
+            if (t.key.equals(st.failedTrack)) st.failedTrack = null;
+            long now = System.currentTimeMillis();
+            long d = Math.round(event.getDuration() * 1000.0);
+            if (!isHorn(st) && d > 1000 && (!t.confirmed || Math.abs(d - t.durationMs) > 250)) {
+                if (Math.abs(d - t.durationMs) > 250) log("Laenge von \"" + t.title + "\" korrigiert: "
+                        + Mp3Info.format(t.durationMs) + " -> " + Mp3Info.format(d));
+                lib.confirmDuration(t, d);
+                durationsDirty = true;
+                st.progressSent = -1;
+                st.progressRunning = false;
+                syncPlayers(st);
+            }
+            if (!st.playing || now < st.holdUntil || now < st.gapUntil) return;
+            long want = st.position(now);
+            long have = Math.round(event.getStartPosition() * 1000.0);
+            if (Math.abs(want - have) > SYNC_TOLERANCE_MS && want < t.durationMs - 2000) {
+                try {
+                    s.setTimelinePosition(want / 1000f, false);
+                } catch (Throwable x) {
+                    log("Abspielposition konnte nicht nachgestellt werden: " + x);
+                }
+            }
+        }
+    }
+
+    /** Titel beim Spieler zu Ende: defekte Datei ueberspringen, natuerliches Ende fuer einen sauberen Uebergang nutzen. */
+    @EventMethod
+    public void onSoundEnd(PlayerSoundEndEvent event) {
+        if (event.isGameSound()) return;
+        int id = event.getPlayer().getDbID();
+        synchronized (lock) {
+            Station st = stationOfSound(id, event.getSoundID());
+            if (st == null) return;
+            soundStarted.remove(event.getSoundID());
+            String key = st.soundTrack.get(id);
+            Library.Track t = lib.tracks.get(key);
+            if (t == null || !st.playing || !key.equals(st.trackKey)) return;
+            long now = System.currentTimeMillis();
+            switch (event.getReason()) {
+                case Failed:
+                    if (!key.equals(st.failedTrack)) {
+                        st.failedTrack = key;
+                        log("Anlage #" + st.id + ": \"" + t.title + "\" konnte bei " + event.getPlayer().getName()
+                                + " nicht abgespielt werden (Datei defekt oder nicht unterstuetzt) - naechster Titel.");
+                        advance(st, 1, true);
+                        syncPlayers(st);
+                    }
+                    break;
+                case Finished: {
+                    // Lied beim Spieler ganz gespielt, die Uhr der Anlage ist kurz davor: Ende gleich ausloesen
+                    long left = t.durationMs - st.position(now);
+                    if (left > 0 && left < 3000) {
+                        st.elapsedMs = t.durationMs;
+                        if (st.runningSince >= 0) st.runningSince = now;
+                    }
+                    break;
+                }
+                default:
+                    break;
+            }
+        }
+    }
+
     @EventMethod
     public void onDisconnect(PlayerDisconnectEvent event) {
         int id = event.getPlayer().getDbID();
@@ -494,7 +591,8 @@ public class MusicPlugin extends Plugin implements Listener {
                 if (pr != null) forget(pr);
                 st.viewers.remove(id);
                 st.listeners.remove(id);
-                st.sounds.remove(id);
+                Sound gone = st.sounds.remove(id);
+                if (gone != null) soundStarted.remove(gone.getID());
                 st.soundTrack.remove(id);
                 st.animNear.remove(id);
             }
@@ -727,8 +825,9 @@ public class MusicPlugin extends Plugin implements Listener {
                     // Der Ton beim Spieler hinkt der Uhr hinterher (Laden/Puffern). Nicht abschneiden, sondern
                     // ausblenden; der naechste Titel startet erst danach.
                     fadeOutSounds(st, now);
+                    boolean exact = t.confirmed;
                     advance(st, 1, true);
-                    if (st.playing) st.gapUntil = now + FADE_MS;
+                    if (st.playing) st.gapUntil = now + (exact ? GAP_EXACT_MS : FADE_MS);
                 }
             }
         }
@@ -815,6 +914,13 @@ public class MusicPlugin extends Plugin implements Listener {
             if (s == null) return;
             long ms = st.position(now);
             if (ms > 500) {
+                // Einstieg mitten im Titel: Position gleich setzen (gilt ab Spiel 0.9.4.5 schon vor dem Laden);
+                // die Startmeldung des Clients korrigiert danach die Ladezeit. Ersatzweg fuer aeltere Clients:
+                try {
+                    s.setTimelinePosition(ms / 1000f, false);
+                } catch (Throwable x) {
+                    // ignorieren
+                }
                 pendingSeek.add(new Object[] { st, p.getDbID(), s, now + (long) (seekDelay * 1000) });
             }
             if (stopGameMusic) s.setGameMusicFade(1f);
@@ -858,6 +964,7 @@ public class MusicPlugin extends Plugin implements Listener {
         Sound s = st.sounds.remove(id);
         st.soundTrack.remove(id);
         if (s != null) {
+            soundStarted.remove(s.getID());
             try {
                 s.stop(false);
             } catch (Throwable e) {
@@ -1265,12 +1372,18 @@ public class MusicPlugin extends Plugin implements Listener {
             for (Session s : new ArrayList<>(sessions.values())) {
                 if (s.mode == Mode.EDIT && s.draft != null) holdTick(s, now);
             }
+            if (durationsDirty && now - durationsSaved > 10000) {        // exakte Laengen gesammelt speichern
+                durationsDirty = false;
+                durationsSaved = now;
+                lib.saveDurations();
+            }
             for (Object[] ps : new ArrayList<>(pendingSeek)) {
                 if ((Long) ps[3] > now) continue;
                 pendingSeek.remove(ps);
                 Station st = (Station) ps[0];
                 Sound snd = (Sound) ps[2];
                 if (st.sounds.get((Integer) ps[1]) != snd) continue;       // inzwischen gestoppt/ersetzt
+                if (soundStarted.contains(snd.getID())) continue;         // Client hat den Start gemeldet: schon nachgestellt
                 try {
                     snd.setTimelinePosition(st.position(now) / 1000f, false);
                 } catch (Throwable t) {
@@ -1996,14 +2109,14 @@ public class MusicPlugin extends Plugin implements Listener {
     // ------------------------------------------------------------------ Player-Fenster (F auf eine Anlage)
 
     private static final float PW = 920, PH = 624;
-    private static final float BAR_X = 30, BAR_Y = 432, BAR_W = PW - 60 - 140;
+    private static final float BAR_X = 96, BAR_Y = 444, BAR_W = PW - 192;
 
     /** Verweise auf die Elemente des Player-Fensters (fuer kleine Aktualisierungen ohne Neuaufbau). */
     private static final class PlayerView {
         String builtPlaylist, builtLang;
         List<Library.Track> listRef;
         boolean builtManage;
-        UILabel header, title, artist, counter, status, bar, fill, knob, time, prev, play, stop, next, volFill, volText;
+        UILabel header, title, artist, counter, status, bar, fill, knob, time, total, prev, play, stop, next, volFill, volText;
         UILabel[] modeBtns;
         final Map<String, UILabel[]> rows = new HashMap<>();     // Titel -> {Zeile, Nummer, Titel, Interpret, Laenge}
         String hlKey;
@@ -2144,9 +2257,34 @@ public class MusicPlugin extends Plugin implements Listener {
         v.status = text(s, "", PW - 330, by + 60, 300, 24, 13);
         v.status.setTextAlign(TextAnchor.MiddleRight);
         v.status.setFontColor(1f, 0.7f, 0.3f, 1f);
-        // Liedlaenge (keine Fortschrittsanzeige: lief im Spiel nicht genau mit dem Ton)
-        v.time = text(s, "", BAR_X, BAR_Y - 14, 400, 26, 15);
+        // Fortschritt: Ton und Balken haengen an derselben Uhr der Anlage (Nachzuegler werden nachgestellt).
+        // Klick auf den Balken springt an diese Stelle im Titel (fuer alle Zuhoerer).
+        v.time = text(s, "", 30, BAR_Y - 9, 60, 26, 14);
         v.time.setFontColor(0.63f, 0.65f, 0.69f, 1f);
+        v.time.setTextAlign(TextAnchor.MiddleRight);
+        v.total = text(s, "", BAR_X + BAR_W + 8, BAR_Y - 9, 60, 26, 14);
+        v.total.setFontColor(0.63f, 0.65f, 0.69f, 1f);
+        v.bar = text(s, "", BAR_X, BAR_Y, BAR_W, 8, 1);
+        v.bar.setBackgroundColor(0.2f, 0.21f, 0.24f, 1f);
+        v.bar.setBorderEdgeRadius(4, false);
+        v.fill = text(s, "", BAR_X, BAR_Y, 1, 8, 1);
+        v.fill.setBackgroundColor(0.85f, 0.6f, 0.25f, 1f);
+        v.fill.setBorderEdgeRadius(4, false);
+        v.knob = text(s, "", BAR_X - 7, BAR_Y - 3, 14, 14, 1);
+        v.knob.setBackgroundColor(0.95f, 0.85f, 0.65f, 1f);
+        v.knob.setBorderEdgeRadius(7, false);
+        UILabel hit = text(s, "", BAR_X - 6, BAR_Y - 12, BAR_W + 12, 32, 1);      // unsichtbare Klickflaeche ueber dem Balken
+        hit.setBackgroundColor(0f, 0f, 0f, 0f);
+        hit.setClickable(true);
+        s.evActions.put(hit.getID(), ev -> {
+            Library.Track ct = currentTrack(st);
+            if (ct == null) return;
+            float rx = ev.getRelativeMousePositionX();
+            if (rx > 1.5f) rx /= 100f;                         // API liefert 0-100 Prozent
+            float f = Math.max(0f, Math.min(1f, (rx * (BAR_W + 12) - 6) / BAR_W));
+            seek(st, (long) (f * ct.durationMs));
+            syncPlayers(st);
+        });
         // Bedienung
         float ty = by + 136;
         v.prev = iconButton(s, "prev", "|<", 30, ty, 46, 38, () -> { advance(st, -1, false); syncPlayers(st); });
@@ -2229,7 +2367,16 @@ public class MusicPlugin extends Plugin implements Listener {
             v.shown.put(v.header, changing ? "c" : "n");
         }
         setT(v, v.status, changing ? "Changing record …" : (!st.playing && t != null ? (st.elapsedMs > 0 ? L(p, "Pause", "Paused") : L(p, "Gestoppt", "Stopped")) : ""));
-        setT(v, v.time, t == null ? "" : L(p, "Liedlänge ", "Duration ") + Mp3Info.format(t.durationMs));
+        long pos = t == null ? 0 : Math.max(0, Math.min(st.position(now), t.durationMs));
+        setT(v, v.time, t == null ? "" : Mp3Info.format(pos));
+        setT(v, v.total, t == null ? "" : Mp3Info.format(t.durationMs));
+        int px = t == null || t.durationMs <= 0 ? 0 : Math.round(BAR_W * pos / (float) t.durationMs);
+        if (px != v.fillPx) {
+            v.fillPx = px;
+            v.fill.setSize(Math.max(1, px), 8, false);
+            v.knob.setPosition(BAR_X + px - 7 + s.ox, BAR_Y - 3 + s.oy, false);
+            v.knob.setVisible(t != null);
+        }
         String hk = t == null ? null : t.key;
         if (!java.util.Objects.equals(hk, v.hlKey)) {
             UILabel[] old = v.hlKey == null ? null : v.rows.get(v.hlKey);

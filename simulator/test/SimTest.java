@@ -320,7 +320,7 @@ public class SimTest {
         check(st.runningSince < 0 && Math.abs(p2 - p1) < 50, "niemand in der Naehe: Anlage haelt an der Stelle an");
         A.pos = new Vector3f(100, 50, 100);
         tick();
-        check(A.sounds.size() == 1 && A.sounds.get(0).pos == 0f, "A kommt von weit her zurueck: neuer Sound, Position noch nicht gesetzt");
+        check(A.sounds.size() == 1 && Math.abs(A.sounds.get(0).pos - p2 / 1000f) < 0.3f, "A kommt von weit her zurueck: neuer Sound, Position sofort gesetzt (" + A.sounds.get(0).pos + " s)");
         fast(12);
         check(Math.abs(A.sounds.get(0).pos - p2 / 1000f) < 1.6f, "nach kurzer Verzoegerung: Musik setzt an der Stelle fort (" + A.sounds.get(0).pos + " s, erwartet ~" + (p2 / 1000f) + ")");
 
@@ -743,7 +743,56 @@ public class SimTest {
         check(tp != null && !tp.groupIdx.containsKey("fortschritt"), "TV ohne Fortschrittspunkt");
         Object tvView = get(sess(A), "view");
         Library.Track cur = lib.tracks.get(tv.trackKey);
-        check(get(tvView, "bar") == null && findAny(A, "Liedlänge "), "Player-Fenster ohne Fortschrittsbalken, zeigt die Liedlaenge");
+        check(get(tvView, "bar") != null && findAny(A, Mp3Info.format(cur.durationMs)), "Player-Fenster mit Fortschrittsbalken und Gesamtlaenge");
+        // --- Neue Plugin-API (Spiel 0.9.4.5): Start-/Endmeldung des Clients, Springen per Klick ---
+        {
+            net.risingworld.api.sounds.Sound sa = A.sounds.get(A.sounds.size() - 1);
+            long realMs = cur.durationMs + 3200;                             // Client misst die exakte Laenge (VBR)
+            long clock = tv.position(System.currentTimeMillis());
+            pl.onSoundStart(new net.risingworld.api.events.player.PlayerSoundStartEvent(A, sa, realMs / 1000f, 0f));
+            check(cur.confirmed && cur.durationMs == realMs, "Startmeldung: exakte Laenge vom Client uebernommen (" + cur.durationMs + " ms)");
+            check(clock < 700 || Math.abs(sa.pos * 1000 - tv.position(System.currentTimeMillis())) < 300,
+                    "Startmeldung: Ton an die Uhr der Anlage angeglichen (" + sa.pos + " s)");
+            // Nachzuegler hat lange geladen: Start bei 0 gemeldet, Anlage ist bei ~20 s -> nachstellen
+            tv.elapsedMs = 20000;
+            tv.runningSince = tv.runningSince >= 0 ? System.currentTimeMillis() : -1;
+            sa.pos = 0f;
+            pl.onSoundStart(new net.risingworld.api.events.player.PlayerSoundStartEvent(A, sa, realMs / 1000f, 0f));
+            check(Math.abs(sa.pos - 20f) < 0.5f, "Nachzuegler: Ton springt an die laufende Stelle (" + sa.pos + " s)");
+            // kleine Abweichung (< 0,7 s) wird nicht nachgestellt
+            sa.pos = 19.6f;
+            pl.onSoundStart(new net.risingworld.api.events.player.PlayerSoundStartEvent(A, sa, realMs / 1000f, 19.6f));
+            check(Math.abs(sa.pos - 19.6f) < 0.01f, "kleine Abweichung bleibt (kein unnoetiger Sprung)");
+            // Klick auf den Fortschrittsbalken bei 50 %
+            Map<Integer, Object> evs = get(sess(A), "evActions");
+            check(evs.size() == 1, "Fortschrittsbalken ist anklickbar");
+            int hid = evs.keySet().iterator().next();
+            UIElement hit = null;
+            java.util.ArrayDeque<UIElement> q = new java.util.ArrayDeque<>(A.ui);
+            while (!q.isEmpty()) { UIElement e = q.poll(); if (e.getID() == hid) hit = e; q.addAll(e.children); }
+            pl.onUIClick(new PlayerUIElementClickEvent(A, hit, 50f));
+            long half = realMs / 2;
+            check(Math.abs(tv.position(System.currentTimeMillis()) - half) < 1500 && Math.abs(sa.pos * 1000 - half) < 1500,
+                    "Klick bei 50 %: Anlage und Ton springen zur Mitte (" + tv.position(System.currentTimeMillis()) + " ms)");
+            // Ende beim Client kurz vor der Uhr: Uebergang gleich ausloesen, kurze Pause, da Laenge exakt
+            String trackBefore = tv.trackKey;
+            tv.elapsedMs = realMs - 1500;
+            tv.runningSince = tv.runningSince >= 0 ? System.currentTimeMillis() : -1;
+            pl.onSoundEnd(new net.risingworld.api.events.player.PlayerSoundEndEvent(A, sa, net.risingworld.api.events.player.PlayerSoundEndEvent.Reason.Finished));
+            tick();
+            check(!tv.trackKey.equals(trackBefore) && tv.gapUntil - System.currentTimeMillis() <= MusicPlugin.GAP_EXACT_MS,
+                    "Liedende vom Client: naechster Titel nach kurzer Pause (" + (tv.gapUntil - System.currentTimeMillis()) + " ms)");
+            Thread.sleep(MusicPlugin.GAP_EXACT_MS + 100);
+            tick();
+            // defekte Datei: einmal ueberspringen
+            net.risingworld.api.sounds.Sound sb = A.sounds.get(A.sounds.size() - 1);
+            String bad = tv.trackKey;
+            pl.onSoundEnd(new net.risingworld.api.events.player.PlayerSoundEndEvent(A, sb, net.risingworld.api.events.player.PlayerSoundEndEvent.Reason.Failed));
+            check(!tv.trackKey.equals(bad) && bad.equals(tv.failedTrack), "nicht abspielbarer Titel wird uebersprungen");
+            Thread.sleep(MusicPlugin.FADE_MS + 100);
+            tick();
+            fast(2);
+        }
         // Modi
         press(A, "Song einmal");
         check(tv.mode == Station.MODE_SONG_ONCE, "Modus Song einmal gewaehlt");
@@ -907,7 +956,8 @@ public class SimTest {
         lib.scan();
         java.util.Properties lp2 = new java.util.Properties();
         try (java.io.FileInputStream in = new java.io.FileInputStream(lf)) { lp2.load(in); }
-        check(!lp2.containsKey("alt-umbenannt.mp3|123|456") && lp2.size() == lib.tracks.size() + lib.hornVariants.size(),
+        long okMarks = lp2.keySet().stream().filter(kk -> kk.toString().startsWith("ok|")).count();
+        check(!lp2.containsKey("alt-umbenannt.mp3|123|456") && lp2.size() - okMarks == lib.tracks.size() + lib.hornVariants.size() && okMarks > 0,
                 "nach dem Einlesen nur noch vorhandene Lieder (" + lp2.size() + " Eintraege, " + lib.tracks.size() + " Lieder)");
 
         System.out.println("\n11) Neustart (Speichern/Laden)");

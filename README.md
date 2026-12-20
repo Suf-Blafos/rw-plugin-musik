@@ -9,11 +9,20 @@ Plugin for Rising World (current Unity version; plugins are written with the Jav
 
 ---
 
-## Musik 1.03 – Musikanlagen für Rising World
+## Musik 1.04 – Musikanlagen für Rising World
 
 Mit diesem Plugin stellst du echte Musikanlagen in deine Welt. Anlage anschauen, F drücken und im Player-Fenster bedienen. Die Musik hört nur, wer in der Nähe ist. Solange man eine laufende Anlage hört, schweigt die Spielmusik – Schritte, Wind und Tiere bleiben hörbar.
 
 Das Plugin läuft im Einzelspieler und auf Multiplayer-Servern.
+
+### Neu in Version 1.04
+
+**Benötigt Rising World ab 0.9.4.5.**
+
+- Fortschrittsbalken im Player-Fenster mit gespielter Zeit und Gesamtlänge; ein Klick auf den Balken springt an diese Stelle (für alle Zuhörer).
+- Nachzügler steigen synchron ein: Sobald der Titel beim Spieler wirklich läuft, wird der Ton an die Uhr der Anlage angeglichen.
+- Exakte Liedlängen vom Spiel (auch bei MP3s mit variabler Bitrate), dadurch kürzere Übergänge zwischen den Titeln.
+- Nicht abspielbare Titel werden übersprungen und im Log genannt.
 
 ### Neu in Version 1.03
 
@@ -133,11 +142,20 @@ SUF
 
 ---
 
-## Musik 1.03 – Music stations for Rising World
+## Musik 1.04 – Music stations for Rising World
 
 This plugin adds real music stations to your world. Look at a station, press F and control it in the player window. Only players nearby hear the music. While you hear a running station, the game music is muted – footsteps, wind and animals stay audible.
 
 The plugin works in singleplayer and on multiplayer servers.
+
+### New in version 1.04
+
+**Requires Rising World 0.9.4.5 or newer.**
+
+- Progress bar in the player window with elapsed time and total length; clicking the bar jumps to that point (for all listeners).
+- Latecomers join in sync: as soon as the track is really playing on their side, the audio is aligned with the station's clock.
+- Exact track lengths from the game (also for variable bitrate MP3s), which means shorter transitions between tracks.
+- Tracks that cannot be played are skipped and named in the log.
 
 ### New in version 1.03
 
@@ -271,7 +289,7 @@ Thanks to Lautern and Diodor for the test run on the multiplayer server and for 
 | `simulator` | Ersatzklassen der Plugin-API und automatischer Test / API stubs and automated test |
 | `docs` | ANLEITUNG.txt (Deutsch), INSTRUCTIONS.txt (English) |
 
-**Bauen / Build** (Java 21, `PluginAPI.jar` aus der Rising-World-Installation, nicht enthalten / from your Rising World installation, not included):
+**Bauen / Build** (Java 21, `PluginAPI.jar` aus der Rising-World-Installation `RisingWorld/Data/SDK`, ab Spielversion 0.9.4.5, nicht enthalten / from your Rising World installation `RisingWorld/Data/SDK`, game version 0.9.4.5 or newer, not included):
 
 ```
 javac --release 21 -cp PluginAPI.jar -d build plugin/src/musik/*.java
@@ -285,7 +303,7 @@ The models are generated with `modell-generator/build.py`. Some scripts still co
 
 ### OZ Tools
 
-Server mit [OZ Tools](https://github.com/Devidian/rw-plugin-oz-tools) (ab 0.35.0) können Musik im Plugin Manager (`/ozt config`) auf Updates prüfen und aktualisieren. Das Release-Paket `Musik.zip` enthält genau den Ordner `Musik` mit einer einzigen `Musik.jar`; die Version in `plugin.yml` entspricht dem Release-Tag (`v1.03` → `1.03`). Der Ordner `music` enthält eine leere `.ozkeep`, damit Updates die Musik nicht anfassen.
+Server mit [OZ Tools](https://github.com/Devidian/rw-plugin-oz-tools) (ab 0.35.0) können Musik im Plugin Manager (`/ozt config`) auf Updates prüfen und aktualisieren. Das Release-Paket `Musik.zip` enthält genau den Ordner `Musik` mit einer einzigen `Musik.jar`; die Version in `plugin.yml` entspricht dem Release-Tag (`v1.04` → `1.04`). Der Ordner `music` enthält eine leere `.ozkeep`, damit Updates die Musik nicht anfassen.
 Servers running OZ Tools (0.35.0+) can check for and install updates in the Plugin Manager. `Musik.zip` contains exactly the `Musik` folder with a single `Musik.jar`; the `plugin.yml` version matches the release tag. The `music` folder ships an empty `.ozkeep` so updates leave the music untouched.
 
 Katalog-Eintrag / catalog entry (`externalPlugins`):

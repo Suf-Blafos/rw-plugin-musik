@@ -31,6 +31,7 @@ final class Library {
         String title;
         String artist = "";
         long durationMs;
+        boolean confirmed;     // Laenge vom Spieler-Client gemeldet (exakt), nicht nur aus der MP3 geschaetzt
         String ownerUid = "";  // leer = Plugin-Musik
         long added;
 
@@ -175,7 +176,7 @@ final class Library {
         java.util.Set<String> keep = new java.util.HashSet<>();
         for (Track t : found.values()) keep.add(t.key + "|" + t.file.length() + "|" + t.file.lastModified());
         for (Track t : hornVariants.values()) keep.add(t.key + "|" + t.file.length() + "|" + t.file.lastModified());
-        durations.keySet().removeIf(k -> !keep.contains(k));
+        durations.keySet().removeIf(k -> !keep.contains(k.toString().startsWith("ok|") ? k.toString().substring(3) : k));
         saveDurations();
     }
 
@@ -242,9 +243,19 @@ final class Library {
         t.title = !tags[0].isEmpty() ? tags[0] : nameParts[0];
         t.artist = !tags[1].isEmpty() ? tags[1] : nameParts[1];
         t.durationMs = ms;
+        t.confirmed = durations.getProperty("ok|" + ck) != null;
         t.ownerUid = owner;
         t.added = f.lastModified();
         return t;
+    }
+
+    /** Vom Client gemeldete, exakte Laenge uebernehmen und merken (gilt bis sich die Datei aendert). */
+    void confirmDuration(Track t, long ms) {
+        String ck = t.key + "|" + t.file.length() + "|" + t.file.lastModified();
+        t.durationMs = ms;
+        t.confirmed = true;
+        durations.setProperty(ck, String.valueOf(ms));
+        durations.setProperty("ok|" + ck, "1");
     }
 
     void saveDurations() {

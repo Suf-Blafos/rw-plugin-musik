@@ -34,6 +34,7 @@ final class Station {
     boolean playing;
     String playlist = "";      // Playlist (Unterordner von music), "" = alle Titel
     String trackKey = "";      // aktueller Titel
+    String failedTrack;        // Titel, der beim Client nicht abspielbar war (nur einmal ueberspringen)
     long elapsedMs;            // Position im aktuellen Titel (beim Anhalten/Speichern)
 
     Station copy() {
