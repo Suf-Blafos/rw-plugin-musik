@@ -1093,7 +1093,7 @@ def _metall(layer, tilepx):
 
 # Aktuelle Plugin-Version (wie in plugin.yml). Steht u. a. auf dem Typenschild des PA-Mischpults
 # ("RW-Soundpult V <Version>"). Bei JEDEM neuen Release hier und in plugin.yml anpassen, Texturen neu erzeugen.
-PLUGIN_VERSION = "1.04"
+PLUGIN_VERSION = "1.05"
 
 
 def typenschild(text):

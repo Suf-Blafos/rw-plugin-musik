@@ -1,5 +1,5 @@
 package net.risingworld.api.sounds; import net.risingworld.api.objects.Player; import net.risingworld.api.assets.SoundAsset; import net.risingworld.api.utils.Vector3f;
-public class Sound { static int next = 1; public final int id = next++; public int getID(){ return id; } public Player p; public SoundAsset a; public float vol, min, max, pos, fade; public boolean stopped;
+public class Sound { static int next = 1; public final int id = next++; public int getID(){ return id; } public Player p; public SoundAsset a; public float vol, min, max, pos, fade; public boolean stopped, twoD;
  public Sound(Player p, SoundAsset a, float v, float mi, float ma){ this.p=p; this.a=a; vol=v; min=mi; max=ma; if (a.isDisposed()) throw new IllegalStateException("Asset freigegeben"); }
  public void setTimelinePosition(float s, boolean n){ pos=s; } public void setVolume(float v){ vol=v; } public void setMinMaxDistance(float a, float b){ min=a; max=b; } public void setGameMusicFade(float f){ fade=f; }
  public void stop(boolean i){ stopped=true; p.sounds.remove(this); } public void setPosition(Vector3f v){} }

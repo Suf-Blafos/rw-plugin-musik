@@ -34,6 +34,7 @@ final class Library {
         boolean confirmed;     // Laenge vom Spieler-Client gemeldet (exakt), nicht nur aus der MP3 geschaetzt
         String ownerUid = "";  // leer = Plugin-Musik
         long added;
+        String url;            // Internetradio: Stream-Adresse (file ist dann null, Laenge 0 = live)
 
         boolean isServer() {
             return ownerUid.isEmpty();
@@ -48,6 +49,16 @@ final class Library {
     final List<Track> all = new ArrayList<>();
     /** Blecherne Kopien fuer den Trichterlautsprecher: Schluessel des Originals -> Kopie "... [Trichter].mp3". */
     final Map<String, Track> hornVariants = new LinkedHashMap<>();
+    /** Vom Admin gepruefte Titel (idOf); null = noch keine Freigabe, dann wird nichts zurueckgehalten. */
+    java.util.Set<String> known;
+    /** Neue Titel, die noch auf die Freigabe warten: stehen in keiner Liste und werden nicht abgespielt. */
+    final List<Track> held = new ArrayList<>();
+
+    /** Kennung fuer "geprueft": Dateiname und Groesse. Der Ordner zaehlt nicht (Verschieben in eine Playlist fragt nicht neu). */
+    static String idOf(File f) {
+        return f.getName() + "|" + f.length();
+    }
+
     static final String HORN_TAG = "[Trichter]";
     private final Map<String, SoundAsset> assets = new LinkedHashMap<>();
     private final Map<String, Long> lastUse = new LinkedHashMap<>();
@@ -147,6 +158,7 @@ final class Library {
         Map<String, Track> horn = new LinkedHashMap<>();
         Map<String, List<Track>> lists = new LinkedHashMap<>();
         List<Track> rootList = new ArrayList<>();
+        held.clear();
         collect(serverDir(), "", found, horn, rootList);
         File[] dirs = serverDir().listFiles(File::isDirectory);
         if (dirs != null) {
@@ -175,6 +187,7 @@ final class Library {
         // Eintraege fuer umbenannte, ersetzte oder geloeschte Dateien entfernen
         java.util.Set<String> keep = new java.util.HashSet<>();
         for (Track t : found.values()) keep.add(t.key + "|" + t.file.length() + "|" + t.file.lastModified());
+        for (Track t : held) keep.add(t.key + "|" + t.file.length() + "|" + t.file.lastModified());
         for (Track t : hornVariants.values()) keep.add(t.key + "|" + t.file.length() + "|" + t.file.lastModified());
         durations.keySet().removeIf(k -> !keep.contains(k.toString().startsWith("ok|") ? k.toString().substring(3) : k));
         saveDurations();
@@ -191,7 +204,9 @@ final class Library {
                 continue;
             }
             Track t = make(prefix + f.getName(), f, "");
-            if (t != null) {
+            if (t != null && known != null && !known.contains(idOf(f))) {
+                held.add(t);
+            } else if (t != null) {
                 found.put(t.key, t);
                 list.add(t);
             }
@@ -352,7 +367,7 @@ final class Library {
     SoundAsset asset(Track t) {
         SoundAsset a = assets.get(t.key);
         if (a == null || a.isDisposed()) {
-            a = SoundAsset.loadFromFile(t.file.getAbsolutePath(), streamed);
+            a = t.url != null ? SoundAsset.loadFromURL(t.url) : SoundAsset.loadFromFile(t.file.getAbsolutePath(), streamed);
             assets.put(t.key, a);
             disposeAt.remove(a);
         }

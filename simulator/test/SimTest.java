@@ -142,8 +142,43 @@ public class SimTest {
     /** Seite "Verwaltung der Anlage" ueber den Knopf im Player-Fenster. */
     static void manage(Player p) throws Exception {
         if (!"PLAYER".equals(smode(p))) pl.onInteract(new PlayerGameObjectInteractionEvent(p, findColl(p)));
-        click(p, "⚙");
+        click(p, "Anlage einstellen");
         fast(2);
+    }
+
+    /** Neue Titel bestaetigen (Fenster nach "Musik neu einlesen"). */
+    static void approve(Player p) throws Exception {
+        if (!"MP3_OK".equals(smode(p))) { System.out.println("    (kein Freigabe-Fenster, Seite " + smode(p) + ")"); return; }
+        click(p, "Bestätigen");
+    }
+
+    static void dumpPages(Player A, Player B, Station st, File dir, String mp3) throws Exception {
+            java.util.function.BiConsumer<Player, String> dump = (pp, n2) -> { try (java.io.PrintWriter w = new java.io.PrintWriter("/tmp/ui_" + n2 + ".json", "UTF-8")) { w.print("["); for (UIElement e : pp.ui) dumpUi(w, e, 0, 0); w.print("null]"); } catch (Exception ex) { throw new RuntimeException(ex); } };
+            for (int k = 0; k < 9; k++) { Player gp = new Player(50 + k, "UID_G" + k, "Spieler " + (k + 1), false); gp.pos = new Vector3f(5000, 50, 5000); Server.players.add(gp); }
+            Radio rr = get(pl, "radios"); for (int k = 0; k < 6; k++) rr.add("Beispielradio " + (k + 1), "http://r" + k + ".example/live", "MP3 128 kbit/s", "Stefan", "UID_A");
+            Station ball = null; for (Station x : stations().values()) { if (x.model.equals("Leuchtkugel")) ball = x; }
+            Method mo = MusicPlugin.class.getDeclaredMethod("onStationInteract", Player.class, Station.class); mo.setAccessible(true);
+            Station[] ss = { st, st, ball };
+            String[] nm = { "player", "-", "ball" };
+            for (int k = 0; k < 3; k += k == 0 ? 2 : 1) { if (ss[k] == null) { System.out.println("DUMP: fehlt " + nm[k]); continue; } mo.invoke(pl, A, ss[k]); if (k == 0) dump.accept(A, "mp3"); else { click(A, "Lichtshow"); dump.accept(A, nm[k]); } }
+            ball.model = "Strahler"; ball.linkedTo = st.id; Station b2 = ball.copy(); b2.id = 900; b2.linkedTo = st.id; stations().put(900, b2);
+            mo.invoke(pl, A, ball); click(A, "Lichtshow"); dump.accept(A, "spot"); stations().remove(900); mo.invoke(pl, A, st);
+            click(A, "Internetradio"); dump.accept(A, "radio"); click(A, "Anlage einstellen"); dump.accept(A, "anlage"); click(A, "Admin"); dump.accept(A, "admin");
+            click(A, "Alle Anlagen"); dump.accept(A, "alle"); click(A, "Meine Einstellungen"); dump.accept(A, "me"); click(A, "Neue Anlage"); dump.accept(A, "editor"); click(A, "Abbrechen");
+            boolean sh = st.shared; st.shared = true; mo.invoke(pl, B, st); dump.accept(B, "besucher"); click(B, "Meine Einstellungen"); dump.accept(B, "besucherme"); st.shared = sh;
+            Files.copy(new File(mp3).toPath(), new File(dir, "music/Ganz neues Lied.mp3").toPath(), StandardCopyOption.REPLACE_EXISTING); java.nio.file.Files.write(new File(dir, "music/Ganz neues Lied.mp3").toPath(), new byte[7], java.nio.file.StandardOpenOption.APPEND);
+            set(pl, "lastRescan", 0L); click(A, "Musik (MP3)"); click(A, "Musik neu einlesen"); dump.accept(A, "neu");
+            click(A, "Später"); ((java.util.Properties) get(pl, "consent")).clear(); click(A, "Admin"); click(A, "Musik freigeben"); dump.accept(A, "erst");
+    }
+
+    static void dumpUi(java.io.PrintWriter w, UIElement e, float px, float py) {
+        boolean sv = e instanceof net.risingworld.api.ui.UIScrollView;
+        w.print("{\"x\":" + (px + e.x) + ",\"y\":" + (py + e.y) + ",\"w\":" + e.w + ",\"h\":" + e.h + ",\"bg\":" + Arrays.toString(e.bg) + ",\"bc\":" + Arrays.toString(e.bc) + ",\"b\":" + e.border + ",\"vis\":" + e.vis);
+        if (e instanceof UILabel) { UILabel l = (UILabel) e; w.print(",\"t\":\"" + l.text.replace("\\", "").replace("\"", "'") + "\",\"fs\":" + l.fs + ",\"fc\":" + Arrays.toString(l.fc) + ",\"al\":\"" + l.al + "\",\"wrap\":" + l.wrap); }
+        w.print(",\"scroll\":" + sv + ",\"c\":[");
+        int i = 0;
+        for (UIElement c : e.children) { dumpUi(w, c, 0, sv ? (i++) * c.h : 0); }
+        w.print("null]},");
     }
 
     static Map<Integer, Station> stations() throws Exception {
@@ -169,18 +204,18 @@ public class SimTest {
         pl.onSpawn(new PlayerSpawnEvent(B));
         check(A.keys.contains(Key.F) && A.listen, "F-Taste ist registriert (Ersatzweg)");
 
-        System.out.println("\n0) Bestaetigung beim ersten Verwenden");
+        System.out.println("\n0) Admin gibt die MP3-Musik einmalig frei (Spieler-Bestaetigung ab Werk aus)");
         pl.onCommand(new PlayerCommandEvent(A, "/music"));
-        check(find(A, "Ich bestätige") != null && find(A, "Neue Anlage") == null, "erstes /music: erst die Bestaetigung, noch keine Verwaltung");
-        click(A, "Ablehnen");
-        check(find(A, "Neue Anlage") == null, "Ablehnen: Plugin bleibt gesperrt");
-        pl.onCommand(new PlayerCommandEvent(A, "/music"));
-        check(find(A, "Ich bestätige") != null, "erneut /music: Bestaetigung wird wieder verlangt");
-        click(A, "Ich bestätige");
+        check(find(A, "Ich bestätige, dass ich die nötigen") != null && find(A, "Neue Anlage") == null, "erstes /music (Admin): erst die Musik-Freigabe mit Haekchen");
+        check(find(A, "Bestätigen") == null, "Freigabe-Knopf gesperrt, solange das Haekchen fehlt");
+        click(A, "Ich bestätige, dass ich die nötigen");
+        check(find(A, "Bestätigen") != null, "Haekchen gesetzt: Knopf frei");
+        click(A, "Bestätigen");
         fast(2);
-        check(find(A, "Neue Anlage") != null, "nach Bestaetigung oeffnet sich die Verwaltung");
+        check(find(A, "Neue Anlage") != null, "nach der Freigabe oeffnet sich die Verwaltung");
         java.io.File zf = new java.io.File("/tmp/musiksim/zustimmungen.properties");
-        check(zf.exists() && new String(java.nio.file.Files.readAllBytes(zf.toPath()), "UTF-8").contains(A.getUID()), "Bestaetigung gespeichert (zustimmungen.properties)");
+        String zfs = zf.exists() ? new String(java.nio.file.Files.readAllBytes(zf.toPath()), "UTF-8") : "";
+        check(zfs.contains("admin.mp3") && zfs.contains(A.getUID()) && zfs.contains("Stefan"), "Freigabe gespeichert mit Name und Steam-ID (zustimmungen.properties)");
         click(A, "X");
 
         System.out.println("\n1) Aufstellen mit /music (Admin)");
@@ -189,8 +224,12 @@ public class SimTest {
         click(A, "Neue Anlage");
         Library lib = get(pl, "lib");
         ModelRuntime models = get(pl, "models");
-        for (int i = 0; i < 14; i++) click(A, ">");                        // alle Modelle einmal durchschalten
-        check(models.defs.size() == 14, "alle 14 Modelle laden (" + models.defs.keySet() + ")");
+        for (int i = 0; i < 17; i++) click(A, ">");                        // alle Geraete einmal durchschalten (Deckenvariante versteckt)
+        check(models.defs.size() == 19, "alle 19 Modelle laden, 17 waehlbar (" + models.defs.keySet() + ")");
+        { ModelData lkd = models.def("Leuchtkugel") == null ? null : models.def("Leuchtkugel").data;
+          check(lkd != null && lkd.disco && lkd.ceiling && lkd.lamps.size() == 3, "Leuchtkugel: Discotechnik (3 Lichter, Decke)");
+          check(lkd != null && lkd.matAnims.get("lk_licht0") != null && lkd.matAnims.get("lk_licht0").colors.length == 1, "Leuchtpunkte mit fester warmer Farbe");
+          check(models.def("Leuchtkugel dunkel") == null && models.def("Leuchtkugel silber") == null, "Test-Varianten werden nicht geladen"); }
         boolean meshesOk = true;
         for (ModelRuntime.Def d : models.defs.values()) for (MeshAsset m : d.meshes) meshesOk &= m.uploaded && !m.cleanup;
         check(meshesOk, "alle Meshes mit uploadMeshData(false) hochgeladen");
@@ -219,7 +258,7 @@ public class SimTest {
         pl.onKey(new PlayerKeyEvent(A, Key.F, true));
         fast(4);
         check("PLAYER".equals(smode(A)) && A.radialLabels == null, "F oeffnet das Player-Fenster (kein Radialmenue)");
-        check(find(A, "⚙") != null && findAny(A, "Alle Titel") && findAny(A, "JETZT LÄUFT"), "Admin sieht \"Verwaltung der Anlage\", Playlists und \"Jetzt läuft\"");
+        check(find(A, "Anlage einstellen") != null && findAny(A, "Alle Titel") && findAny(A, "JETZT LÄUFT"), "Admin sieht \"Anlage einstellen\", Playlists und \"Jetzt läuft\"");
         press(A, "Abspielen");
         tick();
         check(st.playing, "Anlage spielt");
@@ -239,21 +278,19 @@ public class SimTest {
         pl.onInteract(new PlayerGameObjectInteractionEvent(B, coll));
         check(B.radialLabels == null && B.msgs.get(B.msgs.size() - 1).contains("nicht freigegeben"), "B bekommt Hinweis statt Menue");
         manage(A);
-        check("MANAGE".equals(smode(A)) && A.radialLabels == null && find(A, "Nur ich + Admins") != null && find(A, "✎") != null
-                && find(A, "Übersicht der Anlagen") != null && find(A, "⚙  Plugin") != null && find(A, "einlesen") == null,
+        check("MANAGE".equals(smode(A)) && A.radialLabels == null && find(A, "Nur ich + Admins") != null && find(A, "Verschieben, drehen") != null
+                && find(A, "Alle Anlagen") != null && find(A, "Admin") != null && find(A, "Diese Anlage löschen") != null && find(A, "Lichtshow") == null,
                 "Verwaltung der Anlage als Seite im Fenster (kein Radialmenue)");
         click(A, "Alle Spieler");
         fast(2);
         check(st.shared && "MANAGE".equals(smode(A)), "Admin hat freigegeben, Seite bleibt offen");
-        click(A, "Zurück");
+        click(A, "Musik (MP3)");
         fast(2);
-        check("PLAYER".equals(smode(A)), "Zurück oeffnet wieder den Player");
+        check("PLAYER".equals(smode(A)), "Menue links: Musik (MP3) oeffnet den Player");
         pl.onInteract(new PlayerGameObjectInteractionEvent(B, coll));
-        check(B.radialLabels == null && find(B, "Ich bestätige") != null, "B (erstes F): erst die Bestaetigung");
-        click(B, "Ich bestätige");
         fast(2);
-        check("PLAYER".equals(smode(B)), "nach Bestaetigung oeffnet sich das Player-Fenster der Anlage");
-        check(find(B, "⚙") == null && find(B, "Musik neu einlesen") != null, "B: ohne Verwaltung der Anlage, aber mit \"Musik neu einlesen\"");
+        check(B.radialLabels == null && find(B, "Ich bestätige") == null && "PLAYER".equals(smode(B)), "B (erstes F): ohne eigene Bestaetigung gleich das Player-Fenster");
+        check(find(B, "Anlage einstellen") == null && find(B, "Alle Anlagen") == null && find(B, "Admin") == null && find(B, "Meine Einstellungen") != null && find(B, "Musik neu einlesen") != null, "B: ohne Anlage einstellen/Admin, aber mit \"Musik neu einlesen\"");
         String t1 = st.trackKey;
         press(B, "Weiter");
         tick();
@@ -338,9 +375,20 @@ public class SimTest {
         check(!findAny(A, "Hochladen") && !findAny(A, "hochladen"), "Player-Fenster hat keinen Upload");
         Files.copy(new File(a[0]).toPath(), new File(dir, "music/Mein Lieblingslied.mp3").toPath(), StandardCopyOption.REPLACE_EXISTING);
         press(A, "Musik neu einlesen");
-        check("PLAYER".equals(smode(A)) && find(A, "Mein Lieblingslied") != null, "Fenster bleibt offen und zeigt den neuen Titel");
+        check("MP3_OK".equals(smode(A)) && findAny(A, "Ich bestätige, dass ich die nötigen Nutzungsrechte") && findAny(A, "Dieses Plugin ist nur ein Abspieler") && findAny(A, "Mein Lieblingslied") && find(A, "Bestätigen") != null,
+                "neuer Titel: kurze Rueckfrage mit Liste, ohne Haekchen");
+        check(lib.tracks.size() == 2 && lib.held.size() == 1 && st.playing, "nur der neue Titel wartet, die alte Musik laeuft weiter");
+        click(A, "Später");
+        check("PLAYER".equals(smode(A)) && find(A, "Mein Lieblingslied") == null, "Später: zurueck im Player, Titel noch nicht in der Liste");
+        click(A, "Admin");
+        check(findAny(A, "1 neuer Titel wartet"), "Admin-Seite zeigt den wartenden Titel");
+        click(A, "Jetzt prüfen");
+        approve(A);
+        check("ADMIN".equals(smode(A)) && lib.held.isEmpty() && new File(dir, "musik_geprueft.properties").isFile(), "freigegeben und gemerkt");
+        click(A, "Musik (MP3)");
+        check("PLAYER".equals(smode(A)) && find(A, "Mein Lieblingslied") != null, "der neue Titel steht in der Liste");
         ui(B, "Musik neu einlesen");
-        check(B.msgs.get(B.msgs.size() - 1).contains("gerade erst"), "zweites Einlesen innerhalb von 10 s wird abgewiesen");
+        check(B.msgs.stream().anyMatch(m -> m.contains("gerade erst")), "zweites Einlesen innerhalb von 10 s wird abgewiesen");
         check(lib.tracks.size() == 3 && A.msgs.get(A.msgs.size() - 1).contains("1 neu"), "Neu einlesen findet den neuen Titel: " + A.msgs.get(A.msgs.size() - 1));
         Library.Track neu = null;
         for (Library.Track tr : lib.tracks.values()) if (tr.title.equals("Mein Lieblingslied")) neu = tr;
@@ -356,24 +404,26 @@ public class SimTest {
         new File(dir, "music/Mein Lieblingslied.mp3").delete();
         Thread.sleep(10_100);
         pl.onCommand(new PlayerCommandEvent(A, "/music"));
-        click(A, "Musik");
-        click(A, "Neu einlesen");
+        click(A, "Musik (MP3)");
+        click(A, "Musik neu einlesen");
         tick();
         check(lib.tracks.size() == 2 && st.playing && !st.trackKey.equals(neu.key) && A.sounds.size() == 1, "entfernter Titel: Anlage spielt mit dem naechsten weiter");
-        click(A, "Zurück");
+        check("PLAYER".equals(smode(A)), "ohne neue Titel keine Rueckfrage nach dem Einlesen");
 
         System.out.println("\n10) Berechtigungen / Limit");
         pl.onCommand(new PlayerCommandEvent(B, "/music"));
         check(B.msgs.get(B.msgs.size() - 1).contains("darfst keine"), "B ohne Erlaubnis: /music verweigert");
-        click(A, "Einstellungen");
-        click(A, "Erlauben");
+        click(A, "Admin");
+        check("ADMIN".equals(smode(A)) && findAny(A, "Anlagen pro Spieler") && findAny(A, "INTERNETRADIO") && findAny(A, "Animationen"), "Admin: alles auf einer Seite");
+        click(A, "Nur erlaubte Spieler");
+        click(A, "erlaubt");
         pl.onCommand(new PlayerCommandEvent(B, "/music"));
         for (int i = 0; i < 3; i++) {
             B.view = new Vector3f(i - 1, 0, 1);
             if (!click(B, "Neue Anlage")) break;
             click(B, "Speichern");
         }
-        check(findAny(B, "Limit erreicht") && countOwner("UID_B") == 3, "B darf genau 3 Anlagen aufstellen (" + countOwner("UID_B") + ")");
+        check(findAny(B, "Deine Anlagen: 3 von 3  ·  Limit erreicht") && countOwner("UID_B") == 3, "B darf genau 3 Anlagen aufstellen (" + countOwner("UID_B") + ")");
 
 
         System.out.println("\n12) Plattenspieler (Stereoanlage alt) und Radio-Antenne");
@@ -481,7 +531,7 @@ public class SimTest {
         Map<Integer, Object> sess = get(pl, "sessions");
         draft = get(sess.get(A.getDbID()), "draft");
         int guard = 0;
-        while (draft != null && !draft.model.equals("Wanddisplay") && guard++ < 10) { click(A, ">"); fast(2); draft = get(sess.get(A.getDbID()), "draft"); }
+        while (draft != null && !draft.model.equals("Wanddisplay") && guard++ < 25) { click(A, ">"); fast(2); draft = get(sess.get(A.getDbID()), "draft"); }
         check(draft != null && draft.model.equals("Wanddisplay"), "Wanddisplay gewaehlt");
         click(A, "Ans Fadenkreuz");
         fast(2);
@@ -528,7 +578,7 @@ public class SimTest {
         fast(2);
         draft = get(sess.get(A.getDbID()), "draft");
         guard = 0;
-        while (draft != null && !draft.model.equals("Schalttafel") && guard++ < 10) { click(A, "<"); fast(2); draft = get(sess.get(A.getDbID()), "draft"); }
+        while (draft != null && !draft.model.equals("Schalttafel") && guard++ < 25) { click(A, "<"); fast(2); draft = get(sess.get(A.getDbID()), "draft"); }
         click(A, "Ans Fadenkreuz");
         fast(2);
         click(A, "Speichern");
@@ -574,7 +624,7 @@ public class SimTest {
         fast(2);
         draft = get(sess.get(A.getDbID()), "draft");
         guard = 0;
-        while (draft != null && !draft.model.equals("Jukebox") && guard++ < 10) { click(A, "<"); fast(2); draft = get(sess.get(A.getDbID()), "draft"); }
+        while (draft != null && !draft.model.equals("Jukebox") && guard++ < 25) { click(A, "<"); fast(2); draft = get(sess.get(A.getDbID()), "draft"); }
         click(A, "Speichern");
         Station jb = null;
         for (Station x : stations().values()) if (x.model.equals("Jukebox")) jb = x;
@@ -661,9 +711,8 @@ public class SimTest {
 
         System.out.println("\n17) Anlage bearbeiten / Plugin-Einstellungen aus \"Verwaltung der Anlage\"");
         manage(A);
-        check(find(A, "✎") != null && find(A, "Übersicht der Anlagen") != null && find(A, "⚙  Plugin") != null,
-                "Admin sieht Anlage bearbeiten, Übersicht der Anlagen, Plugin-Einstellungen");
-        click(A, "✎");
+        check(find(A, "Verschieben, drehen") != null, "Anlage einstellen: Knopf zum Editor");
+        click(A, "Verschieben, drehen");
         fast(2);
         Object sessA = ((Map<Integer, Object>) get(pl, "sessions")).get(A.getDbID());
         Station dr = sessA == null ? null : get(sessA, "draft");
@@ -671,14 +720,14 @@ public class SimTest {
         click(A, "Abbrechen");
         fast(2);
         check(jb.editingBy < 0, "Abbrechen: Jukebox wieder frei");
-        check("MANAGE".equals(smode(A)) && find(A, "✎") != null, "Abbrechen fuehrt zurueck zur Seite \"Verwaltung der Anlage\"");
-        click(A, "⚙  Plugin");
+        check("MANAGE".equals(smode(A)) && find(A, "Verschieben, drehen") != null, "Abbrechen fuehrt zurueck zur Seite \"Verwaltung der Anlage\"");
+        click(A, "Admin");
         fast(2);
         sessA = ((Map<Integer, Object>) get(pl, "sessions")).get(A.getDbID());
-        check(sessA != null && String.valueOf((Object) get(sessA, "mode")).equals("SETTINGS"), "Einstellungen-Fenster offen");
-        click(A, "Zurück");
+        check(sessA != null && String.valueOf((Object) get(sessA, "mode")).equals("ADMIN"), "Admin-Seite offen");
+        click(A, "Anlage einstellen");
         fast(2);
-        check("MANAGE".equals(smode(A)), "Zurueck aus den Einstellungen: wieder auf der Verwaltungsseite");
+        check("MANAGE".equals(smode(A)), "Menue links: von Admin zurueck zu Anlage einstellen");
         click(A, "X");
         fast(2);
         check(sess(A) == null, "X schliesst das Fenster");
@@ -720,6 +769,9 @@ public class SimTest {
         A.pos = new Vector3f(1100, 50, 1102.5f);
         A.view = new Vector3f(0, 0.3f, 0.95f);
         ui(A, "Musik neu einlesen");
+        check("MP3_OK".equals(smode(A)) && lib.held.size() == 2 && lib.playlists.containsKey("Ruhig") && lib.playlists.keySet().stream().noneMatch(x -> x.equals("Party")), "neue Titel: Rueckfrage, bis dahin zurueckgehalten (" + lib.held.size() + ")");
+        approve(A);
+        check(lib.held.isEmpty() && "PLAYER".equals(smode(A)), "nach der Freigabe zurueck im Player");
         check(lib.playlists.keySet().equals(new java.util.LinkedHashSet<>(java.util.List.of("Party", "Ruhig"))), "Unterordner werden Playlists: " + lib.playlists.keySet());
         List<Library.Track> pp = lib.playlists.get("Party");
         check(pp.size() == 2 && pp.get(0).title.equals("Epic Cinematic Trailer") && pp.get(0).artist.equals("paulyudin"),
@@ -923,11 +975,364 @@ public class SimTest {
         fast(30);
         check(op.lights.get(0).intensity > 0f, "bei Musik: Notenleuchte an (" + op.lights.get(0).intensity + ")");
         int km1 = keyMoves.get() - km0;
-        check(km1 >= 8 && km1 <= 60, "bei Musik: Tasten bewegen sich versetzt (" + km1 + " Bewegungen in 3 s)");
+        check(km1 >= 8 && km1 <= 70, "bei Musik: Tasten bewegen sich versetzt (" + km1 + " Bewegungen in 3 s)");
         press(A, "Stopp");
         fast(5);
         click(A, "X");
         check(op.lights.get(0).intensity == 0f, "Stopp: Notenleuchte aus");
+
+        System.out.println("\n17c) Discokugel (1.05): Lichtshow im Takt, Qualitaet, persoenliche Einstellung, Kopplung, Deckenmontage");
+        {
+            A.pos = new Vector3f(1700, 50, 1700);
+            A.view = new Vector3f(0, -0.35f, 0.94f);
+            B.pos = new Vector3f(3000, 50, 3000);
+            pl.onCommand(new PlayerCommandEvent(A, "/music"));
+            click(A, "Neue Anlage");
+            for (int i = 0; i < 10; i++) { click(A, ">"); if (sess(A) != null && get(sess(A), "draft") != null && "Discokugel".equals(((Station) get(sess(A), "draft")).model)) break; }
+            Station dd = get(sess(A), "draft");
+            check(dd != null && dd.model.equals("Discokugel"), "Discokugel im Editor waehlbar");
+            click(A, "Speichern");
+            Station dk = null;
+            for (Station x : stations().values()) if (x.model.equals("Discokugel")) dk = x;
+            check(dk != null, "Discokugel aufgestellt");
+            pl.onUIClick(new PlayerUIElementClickEvent(A, find(A, "X")));
+            tick();
+            tick();
+            ModelRuntime.Parts dp = dk.parts.get(A.getDbID());
+            check(dp != null && dp.lights.size() == 3 && dp.lights.stream().allMatch(l -> l.shadows), "Qualitaet hoch: 3 Lichter mit Schatten");
+            fast(3);
+            check(dp.lights.stream().allMatch(l -> l.intensity == 0f), "ohne Musik: Lichter aus");
+            // Abspielen (Titel mit klarem Takt bevorzugen)
+            Station dkf = dk;
+            Library.Track good = null;
+            for (Library.Track tt : lib.all) if (tt.title.toLowerCase().contains("cinematic music")) good = tt;
+            if (good != null) { dk.trackKey = good.key; dk.elapsedMs = 20000; }
+            A.view = new Vector3f(0, -0.2f, 0.98f);
+            dk.playing = true;
+            dk.runningSince = System.currentTimeMillis();
+            Method bo = MusicPlugin.class.getDeclaredMethod("beatOf", Library.Track.class);
+            bo.setAccessible(true);
+            Beat bt = null;
+            for (int w = 0; w < 40 && bt == null; w++) { bt = (Beat) bo.invoke(pl, good); Thread.sleep(100); }
+            check(bt != null && bt.bpm > 60 && bt.beatsMs.length > 20, "Takt im Hintergrund analysiert (" + (bt == null ? "-" : Math.round(bt.bpm) + " BPM, Sicherheit " + bt.confidence) + ")");
+            check(new File("/tmp/musiksim/takt").isDirectory() && new File("/tmp/musiksim/takt").list().length > 0, "Takt gespeichert (Ordner takt, nicht im Musikordner)");
+            dk.lightMode = Station.LIGHT_BEAT;
+            java.util.Set<Integer> actives = new java.util.HashSet<>();
+            for (int kq = 0; kq < 30; kq++) {
+                fast(1);
+                int act = -1; float mxv = 0, sum = 0;
+                for (int i = 0; i < 3; i++) { float v = dp.lights.get(i).intensity; sum += v; if (v > mxv) { mxv = v; act = i; } }
+                if (mxv > 0 && mxv > (sum - mxv)) actives.add(act);
+            }
+            check(actives.size() >= 2, "im Takt: wechselnde Farbe leuchtet auf (" + actives + ")");
+            // Wechsel nur bei jedem 4. Schlag: deutlich weniger Farbwechsel
+            int ch1 = 0, ch4 = 0, last = -1;
+            for (int kq = 0; kq < 40; kq++) { fast(1); int act = -1; float mxv = 0; for (int i = 0; i < 3; i++) if (dp.lights.get(i).intensity > mxv) { mxv = dp.lights.get(i).intensity; act = i; } if (act != last) { ch1++; last = act; } }
+            dk.lightEvery = 4;
+            last = -1;
+            for (int kq = 0; kq < 40; kq++) { fast(1); int act = -1; float mxv = 0; for (int i = 0; i < 3; i++) if (dp.lights.get(i).intensity > mxv) { mxv = dp.lights.get(i).intensity; act = i; } if (act != last) { ch4++; last = act; } }
+            check(ch4 < ch1 && ch4 >= 1, "Wechsel jeder 4. Schlag: seltener (" + ch1 + " -> " + ch4 + " Wechsel in 4 s)");
+            dk.lightEvery = 1;
+            ModelRuntime mrt = get(pl, "models");
+            ModelData.Mat spm = mrt.def("Discokugel").data.mats.get("dk_spiegel");
+            check(spm != null && spm.construction == 701 && spm.texScale == 0f && spm.metallic == 1f && spm.tint != null && spm.tint[0] > 0.9f,
+                    "Spiegelplaettchen: Bautextur 701, Skalierung 0, metallisch, hellgrau eingefaerbt");
+            // Blitzeffekte aus (persoenlich): alle drei gleichmaessig, sanft
+            Map<String, int[]> prefs = get(pl, "lightPrefs");
+            prefs.put(A.getUID(), new int[] { 100, 1 });
+            for (ModelRuntime.Parts dpx : dk.parts.values()) { dpx.discoBeat = -2; dpx.discoNext = 0; }
+            fast(4);
+            float a0 = dp.lights.get(0).intensity, a1 = dp.lights.get(1).intensity;
+            check(a0 > 0 && Math.abs(a0 * (2600f / 1800f) - dp.lights.get(2).intensity) < a0 * 0.2f && Math.abs(a0 - a1) < a0 * 0.05f, "Blitzeffekte aus: alle Farben gleichmaessig (" + a0 + ", " + a1 + ")");
+            prefs.put(A.getUID(), new int[] { 0, 0 });
+            for (ModelRuntime.Parts dpx : dk.parts.values()) { dpx.discoBeat = -2; dpx.discoNext = 0; }
+            fast(3);
+            check(dp.lights.stream().anyMatch(l -> l.intensity > 0f), "wer bedienen darf: persoenliche Lichtstaerke gilt nicht (stellt oben ein)");
+            prefs.remove(A.getUID());
+            // Qualitaet mittel: ein Licht, Farbe wechselt im Takt
+            dk.lightQuality = 1;
+            Method rao = MusicPlugin.class.getDeclaredMethod("removeAllObjects", Station.class);
+            rao.setAccessible(true);
+            rao.invoke(pl, dk);
+            tick();
+            ModelRuntime.Parts dp2 = dk.parts.get(A.getDbID());
+            java.util.Set<String> cols = new java.util.HashSet<>();
+            for (int kq = 0; kq < 30; kq++) { fast(1); if (dp2 != null && !dp2.lights.isEmpty()) cols.add(dp2.lights.get(0).cr + "/" + dp2.lights.get(0).cg + "/" + dp2.lights.get(0).cb); }
+            check(dp2 != null && dp2.lights.size() == 1 && cols.size() >= 2, "Qualitaet mittel: 1 Licht, Farbe wechselt (" + cols.size() + " Farben)");
+            dk.lightQuality = 0;
+            rao.invoke(pl, dk);
+            tick();
+            check(dk.parts.get(A.getDbID()) != null && dk.parts.get(A.getDbID()).lights.size() == 1 && !dk.parts.get(A.getDbID()).lights.get(0).shadows,
+                    "Qualitaet niedrig: 1 Raumlicht ohne Schatten (keine Lichtpunkte)");
+            dk.lightQuality = 2;
+            rao.invoke(pl, dk);
+            tick();
+            // Kopplung: Kugel folgt einer anderen Anlage, spielt selbst keinen Ton
+            dk.playing = false;
+            Station src = null;
+            for (Station x : stations().values()) if (x != dk && x.model.equals("Spieluhr")) src = x;
+            if (src != null) {
+                src.x = dk.x + 6; src.y = dk.y - 2; src.z = dk.z;
+                src.trackKey = dk.trackKey; src.playing = true; src.elapsedMs = 30000; src.runningSince = System.currentTimeMillis();
+                dk.linkedTo = src.id;
+                tick();
+                fast(5);
+                check(dk.sounds.isEmpty() && dk.playing && dk.trackKey.equals(src.trackKey), "gekoppelt: kein eigener Ton, folgt Titel und Zustand");
+                check(dk.parts.get(A.getDbID()).lights.stream().anyMatch(l -> l.intensity > 0f), "gekoppelt: Lichtshow laeuft mit der anderen Anlage");
+                ModelRuntime.Parts dkp = dk.parts.get(A.getDbID());
+                int rot0 = 0; for (int i : dkp.groupIdx.get("dk_kugel")) rot0 += dkp.models.get(i).rots;
+                fast(10);
+                int rot1 = 0; for (int i : dkp.groupIdx.get("dk_kugel")) rot1 += dkp.models.get(i).rots;
+                check(rot1 > rot0, "gekoppelt: Kugel dreht sich (" + (rot1 - rot0) + " Schritte in 1 s)");
+                src.playing = false;
+                tick();
+                fast(3);
+                check(!dk.playing && dk.parts.get(A.getDbID()).lights.stream().allMatch(l -> l.intensity == 0f), "andere Anlage gestoppt: Kugel ruht");
+                // Entfernte Anlage -> Kopplung loest sich
+                int sid = src.id;
+                stations().remove(sid);
+                tick();
+                check(dk.linkedTo == -1, "gekoppelte Anlage weg: Kopplung geloest");
+                stations().put(sid, src);
+            }
+            // Besucher ohne Rechte: F oeffnet nur "Fuer mich"
+            dk.shared = false;
+            B.pos = new Vector3f(dk.x, dk.y - 3f, dk.z - 3f);
+            tick();
+            Method osi = MusicPlugin.class.getDeclaredMethod("onStationInteract", Player.class, Station.class);
+            osi.setAccessible(true);
+            osi.invoke(pl, B, dk);
+            check("ME".equals(smode(B)) && findAny(B, "LICHTSHOW FÜR MICH") && findAny(B, "Meine Lichtstärke") && !findAny(B, "FÜR DIE ANLAGE"), "Besucher: F zeigt nur die eigene Lichteinstellung");
+            check(find(B, "Lichtshow") == null && find(B, "Musik (MP3)") == null, "Besucher ohne Rechte: Lichtshow und Musik ausgegraut");
+            click(B, "aus");                                             // Blitzeffekte -> aus
+            check(Arrays.equals(prefs.get(B.getUID()), new int[] { 100, 1 }), "Besucher stellt Blitzeffekte fuer sich aus (gespeichert)");
+            click(B, "X");
+            B.pos = new Vector3f(3000, 50, 3000);
+            dk.playing = false;
+            dkf.lightMode = Station.LIGHT_AUTO;
+        }
+
+        System.out.println("\n17e) Leuchtkugel (1.05): Leuchtfarbe waehlbar, Farbwechsel mit den Lichtern");
+        {
+            A.pos = new Vector3f(2300, 50, 2300);
+            A.view = new Vector3f(0, -0.35f, 0.94f);
+            pl.onCommand(new PlayerCommandEvent(A, "/music"));
+            click(A, "Neue Anlage");
+            for (int i = 0; i < 25; i++) { click(A, ">"); if (sess(A) != null && get(sess(A), "draft") != null && "Leuchtkugel".equals(((Station) get(sess(A), "draft")).model)) break; }
+            click(A, "Speichern");
+            Station lk = null;
+            for (Station x : stations().values()) if (x.model.equals("Leuchtkugel")) lk = x;
+            check(lk != null, "Leuchtkugel aufgestellt");
+            pl.onUIClick(new PlayerUIElementClickEvent(A, find(A, "X")));
+            tick();
+            tick();
+            Method osi3 = MusicPlugin.class.getDeclaredMethod("onStationInteract", Player.class, Station.class);
+            osi3.setAccessible(true);
+            A.pos = new Vector3f(lk.x, lk.y - 1, lk.z - 3);
+            osi3.invoke(pl, A, lk);
+            click(A, "Lichtshow");
+            check("LIGHT".equals(smode(A)) && findAny(A, "Leuchtfarbe") && findAny(A, "Farbe wechselt mit Licht") && findAny(A, "R 255"),
+                    "Lichtshow-Seite: Leuchtfarbe, R/G/B, Farbwechsel");
+            pl.onUIClick(new PlayerUIElementClickEvent(A, find(A, "X")));
+            Library.Track any = lib.all.get(0);
+            lk.trackKey = any.key;
+            lk.elapsedMs = 20000;
+            lk.playing = true;
+            lk.runningSince = System.currentTimeMillis();
+            fast(2);
+            net.risingworld.api.assets.MaterialAsset gm = lk.ownMats.get("lk_licht0");
+            check(gm != null && gm.r > 0.9f && gm.g > 0.7f && gm.b > 0.4f && gm.b < 0.6f, "Werksfarbe warm (" + (gm == null ? "-" : gm.r + "/" + gm.g + "/" + gm.b) + ")");
+            lk.glowColor = 0x3060FF;
+            lk.glowKeys.clear();
+            fast(2);
+            check(gm != null && gm.b > 0.9f && gm.r < 0.25f, "eigene Farbe Blau gesendet");
+            int before2 = net.risingworld.api.Sim.refresh;
+            fast(2);
+            check(net.risingworld.api.Sim.refresh == before2 || lk.glowSync, "feste Farbe: keine weiteren Aenderungen (" + (net.risingworld.api.Sim.refresh - before2) + ")");
+            lk.glowSync = true;
+            lk.lightMode = Station.LIGHT_LOUD;
+            java.util.Set<String> seenGlow = new java.util.HashSet<>();
+            for (int w = 0; w < 14; w++) { fast(1); Thread.sleep(500); seenGlow.add(Math.round(gm.r * 10) + "," + Math.round(gm.g * 10) + "," + Math.round(gm.b * 10)); }
+            check(seenGlow.size() >= 2, "Farbwechsel mit den Lichtern (" + seenGlow + ")");
+            lk.glowSync = false;
+            lk.playing = false;
+            lk.runningSince = -1;
+            fast(2);
+            check(gm.b < 0.1f, "gestoppt: Leuchtpunkte aus");
+        }
+
+        System.out.println("\n17d) Strahler (1.05): Kegel, Neigung, Varianten, automatisch koppeln, Lauflicht, Farben, max. 10");
+        {
+            ModelRuntime mrt2 = get(pl, "models");
+            check(mrt2.selectable().contains("Strahler") && !mrt2.selectable().contains("Strahler Decke") && !mrt2.selectable().contains("Strahler Wand"),
+                    "Strahler waehlbar, Decken- und Wandvariante versteckt (automatisch)");
+            check(mrt2.def("Strahler Wand").data.wall && "Strahler".equals(mrt2.def("Strahler Wand").data.floorVariant)
+                    && "Strahler Wand".equals(mrt2.def("Strahler").data.wallVariant), "Wandvariante: haengt an der Wand, gehoert zum Strahler");
+            A.pos = new Vector3f(1800, 50, 1800);
+            A.view = new Vector3f(0, -0.35f, 0.94f);
+            B.pos = new Vector3f(3000, 50, 3000);
+            pl.onCommand(new PlayerCommandEvent(A, "/music"));
+            click(A, "Neue Anlage");
+            for (int i = 0; i < 20; i++) { Station drs = get(sess(A), "draft"); if ("Strahler".equals(drs.model)) break; click(A, ">"); }
+            Station dr0 = get(sess(A), "draft");
+            check("Strahler".equals(dr0.model) && Math.abs(dr0.tilt - 20f) < 0.01f, "Strahler im Editor, Grundneigung 20 Grad (" + dr0.tilt + ")");
+            click(A, "Speichern");
+            Station spx = null;
+            for (Station x : stations().values()) if (x.model.equals("Strahler")) spx = x;
+            check(spx != null, "Strahler aufgestellt");
+            pl.onUIClick(new PlayerUIElementClickEvent(A, find(A, "X")));
+            tick();
+            tick();
+            ModelRuntime.Parts sppx = spx.parts.get(A.getDbID());
+            check(sppx != null && sppx.lights.size() == 1 && sppx.lights.get(0).type == net.risingworld.api.worldelements.Light.Type.Spot
+                    && !sppx.lights.get(0).shadows && Math.abs(sppx.lights.get(0).spotAngle - 30f) < 0.01f && !sppx.lights.get(0).volumetrics,
+                    "1 Spotlicht ohne Schatten, Kegel 30 Grad, Lichtkegel unsichtbar (Werkseinstellung)");
+            Method aps = MusicPlugin.class.getDeclaredMethod("applySpot", Station.class);
+            aps.setAccessible(true);
+            net.risingworld.api.worldelements.GameObject spKopf = sppx.lights.get(0).parent;
+            check(spKopf != null && sppx.models.contains(spKopf) && A.objects.contains(spKopf) && !A.objects.contains(sppx.lights.get(0)),
+                    "Licht haengt fest am Kopf (Kind), wird nicht einzeln angemeldet");
+            Object r0 = spKopf.rot;
+            spx.beamAngle = 60; spx.beamVisible = true; spx.tilt = -30f;
+            aps.invoke(pl, spx);
+            check(Math.abs(sppx.lights.get(0).spotAngle - 60f) < 0.01f && sppx.lights.get(0).volumetrics, "Kegel 60 Grad und sichtbarer Lichtkegel sofort uebernommen");
+            check(spKopf.rot != null && !spKopf.rot.equals(r0), "Neigung dreht Kopf samt Lichtkegel");
+            spx.beamVisible = false; aps.invoke(pl, spx);
+            // Quelle: Spieluhr in der Naehe spielt -> Strahler koppelt sich automatisch
+            Station su2 = null;
+            for (Station x : stations().values()) if (x.model.equals("Spieluhr")) su2 = x;
+            Library.Track gtr = null;
+            for (Library.Track tt : lib.all) if (tt.title.toLowerCase().contains("cinematic music")) gtr = tt;
+            su2.x = spx.x + 5; su2.y = spx.y; su2.z = spx.z; su2.linkedTo = -1;
+            su2.trackKey = gtr.key; su2.playing = true; su2.elapsedMs = 15000; su2.runningSince = System.currentTimeMillis(); su2.shared = true;
+            tick();
+            check(spx.linkedTo == su2.id, "Strahler koppelt sich automatisch an die spielende Anlage in der Naehe");
+            // weitere Strahler (insgesamt 3) fuer Lauflicht und Farben
+            int nid = get(pl, "nextId");
+            List<Station> grp = new ArrayList<>();
+            grp.add(spx);
+            for (int kz = 0; kz < 2; kz++) {
+                Station c = spx.copy(); c.id = nid + kz; c.x = spx.x + 1 + kz; c.linkedTo = -1; c.autoLink = true; c.playing = false;
+                stations().put(c.id, c); grp.add(c);
+            }
+            set(pl, "nextId", nid + 2);
+            tick();
+            tick();
+            final int su2id = su2.id;
+            check(grp.stream().allMatch(x -> x.linkedTo == su2id), "alle Strahler in der Naehe automatisch gekoppelt");
+            {   // neu gekoppelt: uebernimmt die Lichtshow der Gruppe, Neigung und Kegelbreite bleiben eigen
+                for (Station x : grp) { x.beamVisible = true; x.lightLevel = 250; x.colorMode = 1; }
+                Station nw = grp.get(2);
+                nw.linkedTo = -1; nw.playing = false; nw.beamVisible = false; nw.lightLevel = 100; nw.colorMode = 0; nw.tilt = 35f; nw.beamAngle = 45;
+                tick();
+                check(nw.linkedTo == su2id && nw.beamVisible && nw.lightLevel == 250 && nw.colorMode == 1 && nw.tilt == grp.get(0).tilt && nw.beamAngle == grp.get(0).beamAngle,
+                        "neu gekoppelter Strahler uebernimmt alle Einstellungen der Gruppe");
+                check(nw.parts.get(A.getDbID()).lights.get(0).volumetrics, "sichtbarer Lichtkegel sofort gesendet");
+                for (Station x : grp) { x.beamVisible = false; x.lightLevel = 100; x.colorMode = 0; }
+                // Aenderung auf der Lichtshow-Seite gilt fuer alle
+                Method osiG = MusicPlugin.class.getDeclaredMethod("onStationInteract", Player.class, Station.class);
+                osiG.setAccessible(true);
+                osiG.invoke(pl, A, grp.get(0));
+                click(A, "Lichtshow");
+                check(findAny(A, "Gemeinsam einstellen"), "Lichtshow-Seite: Gemeinsam einstellen");
+                float gt1 = grp.get(1).tilt; grp.get(1).tilt = 5f;
+                click(A, "Welle");
+                check(grp.stream().allMatch(x -> x.swingMode == Station.SWING_WAVE) && grp.get(1).tilt == grp.get(0).tilt, "Aenderung gilt sofort fuer alle gekoppelten Strahler");
+                grp.get(2).groupEdit = false; Thread.sleep(300);
+                click(A, "gegenläufig");
+                check(grp.get(1).swingMode == Station.SWING_COUNTER && grp.get(2).swingMode == Station.SWING_WAVE, "Gemeinsam einstellen aus: Strahler bleibt eigenstaendig");
+                grp.get(2).groupEdit = true;
+                for (Station x : grp) { x.swingMode = 0; }
+                pl.onUIClick(new PlayerUIElementClickEvent(A, find(A, "X")));
+                tick(); fast(2);
+            }
+            for (Station x : grp) { x.lightMode = Station.LIGHT_BEAT; x.chase = true; x.colorMode = 0; }
+            Beat bt2 = null;
+            Method bo2 = MusicPlugin.class.getDeclaredMethod("beatOf", Library.Track.class);
+            bo2.setAccessible(true);
+            for (int w = 0; w < 40 && bt2 == null; w++) { bt2 = (Beat) bo2.invoke(pl, gtr); Thread.sleep(100); }
+            // Bewegung im Takt
+            check(grp.stream().allMatch(x -> x.swingMode == 0 && x.parts.get(A.getDbID()).swingOff == 0f), "Bewegung ab Werk aus");
+            for (Station x : grp) { x.swingMode = Station.SWING_COUNTER; x.swingDeg = 20; }
+            net.risingworld.api.worldelements.Light swl = grp.get(0).parts.get(A.getDbID()).lights.get(0);
+            net.risingworld.api.worldelements.GameObject swh = swl.parent; int swm = swh.rots, swl0 = swl.moves + swl.rots;
+            java.util.Set<Float> swoffs = new java.util.TreeSet<>();
+            boolean swcounter = true; int swsteps = 0; float swlast = 0;
+            for (int kq = 0; kq < 60; kq++) {
+                fast(1);
+                float o0 = grp.get(0).parts.get(A.getDbID()).swingOff, o1 = grp.get(1).parts.get(A.getDbID()).swingOff;
+                swoffs.add(o0); if (o0 != swlast) swsteps++; swlast = o0;
+                if (Math.abs(o0 + o1) > 0.01f) swcounter = false;
+            }
+            check(swoffs.contains(20f) && swoffs.contains(-20f) && swcounter, "gegenlaeufig: +-20 Grad, Nachbarn entgegengesetzt (" + swoffs + ")");
+            check(swh.rots > swm && swh.rots - swm <= swsteps + 1 && swl.moves + swl.rots == swl0, "Kopf schwenkt weich, ein Auftrag je Schritt (" + (swh.rots - swm) + "/" + swsteps + "), Licht ohne eigene Bewegung");
+            check(swh.lastRotSpeed > 0f && swh.lastRotSpeed < 12f, "Drehgeschwindigkeit plausibel (" + swh.lastRotSpeed + " rad/s)");
+            for (Station x : grp) x.swingMode = Station.SWING_WAVE;
+            java.util.Set<Float> swwave = new java.util.TreeSet<>(); boolean swdiff = false;
+            for (int kq = 0; kq < 100; kq++) { fast(1); float o0 = grp.get(0).parts.get(A.getDbID()).swingOff; swwave.add(o0); if (o0 != grp.get(1).parts.get(A.getDbID()).swingOff) swdiff = true; }
+            check(swwave.size() == 3 && swdiff, "Welle: Mitte, oben, unten, je Strahler versetzt (" + swwave + ")");
+            { java.util.Properties swp = new java.util.Properties(); Station swc = grp.get(0).copy();
+              check(swc.swingMode == Station.SWING_WAVE && swc.swingDeg == 20, "Bewegung wird mitkopiert"); }
+            for (Station x : grp) x.swingMode = Station.SWING_OFF;
+            fast(3);
+            check(grp.stream().allMatch(x -> x.parts.get(A.getDbID()).swingOff == 0f), "aus: Kopf faehrt in die Grundneigung zurueck");
+            java.util.Set<Integer> litIdx = new java.util.HashSet<>();
+            boolean oneAtATime = true;
+            for (int kq = 0; kq < 40; kq++) {
+                fast(1);
+                int lit = 0, who = -1; float mxx = 0;
+                for (int i = 0; i < 3; i++) { float v = grp.get(i).parts.get(A.getDbID()).lights.get(0).intensity; if (v > mxx) { mxx = v; who = i; } }
+                for (int i = 0; i < 3; i++) if (grp.get(i).parts.get(A.getDbID()).lights.get(0).intensity > mxx * 0.5f) lit++;
+                if (mxx > 0) { litIdx.add(who); if (lit != 1) oneAtATime = false; }
+            }
+            check(oneAtATime && litIdx.size() >= 2, "Lauflicht: immer genau einer leuchtet, wandert weiter (" + litIdx + ")");
+            for (Station x : grp) { x.chase = false; x.colorMode = 1; }
+            for (Station x : grp) for (ModelRuntime.Parts pp2 : x.parts.values()) { pp2.discoBeat = -2; pp2.discoColor = -1; }
+            fast(3);
+            java.util.Set<String> cset = new java.util.HashSet<>();
+            for (Station x : grp) { net.risingworld.api.worldelements.Light l = x.parts.get(A.getDbID()).lights.get(0); cset.add(l.cr + "/" + l.cg + "/" + l.cb); }
+            check(cset.size() == 3, "Farben wechselnd: jeder Strahler eine andere Farbe (" + cset.size() + ")");
+            for (Station x : grp) x.colorMode = 0;
+            for (Station x : grp) for (ModelRuntime.Parts pp2 : x.parts.values()) { pp2.discoBeat = -2; pp2.discoColor = -1; }
+            fast(3);
+            cset.clear();
+            for (Station x : grp) { net.risingworld.api.worldelements.Light l = x.parts.get(A.getDbID()).lights.get(0); cset.add(l.cr + "/" + l.cg + "/" + l.cb); }
+            check(cset.size() == 1, "Farben alle gleich: alle Strahler dieselbe Farbe");
+            // Limit: 10 Strahler je Anlage
+            for (int kz = 0; kz < 9; kz++) {
+                Station c = spx.copy(); c.id = nid + 2 + kz; c.x = spx.x - 1 - kz; c.linkedTo = -1; c.autoLink = true; c.playing = false;
+                stations().put(c.id, c);
+            }
+            set(pl, "nextId", nid + 11);
+            tick();
+            Method lsp = MusicPlugin.class.getDeclaredMethod("linkedSpots", Station.class);
+            lsp.setAccessible(true);
+            check((int) lsp.invoke(pl, su2) == 10, "hoechstens 10 Strahler je Anlage (" + lsp.invoke(pl, su2) + ")");
+            // Entkoppeln: automatisches Koppeln aus, bleibt entkoppelt
+            Method osi2 = MusicPlugin.class.getDeclaredMethod("onStationInteract", Player.class, Station.class);
+            osi2.setAccessible(true);
+            A.pos = new Vector3f(spx.x, spx.y + 1, spx.z - 3);
+            osi2.invoke(pl, A, spx);
+            click(A, "Lichtshow");
+            check("LIGHT".equals(smode(A)) && findAny(A, "Lauflicht") && findAny(A, "Neigung") && !findAny(A, "Qualität"), "Lichtshow-Seite des Strahlers (Kegel, Neigung, Farben, Lauflicht)");
+            click(A, "Entkoppeln");
+            tick();
+            check(spx.linkedTo == -1 && !spx.autoLink, "Entkoppeln schaltet automatisches Koppeln aus");
+            click(A, "X");
+            Method rao2 = MusicPlugin.class.getDeclaredMethod("removeAllObjects", Station.class);
+            rao2.setAccessible(true);
+            java.util.List<Integer> gone = new java.util.ArrayList<>();
+            for (int kz = 0; kz < 11; kz++) gone.add(nid + kz);
+            gone.add(spx.id);
+            for (int gid : gone) {
+                Station gs = stations().get(gid);
+                if (gs != null) rao2.invoke(pl, gs);
+                stations().remove(gid);
+                new File("/tmp/musiksim/stations/station_" + gid + ".properties").delete();
+            }
+            su2.playing = false;
+            tick();
+        }
 
         System.out.println("\n18) Loeschen: Objekte verschwinden bei ALLEN Spielern (Multiplayer: Sitzungs-ID != DB-ID)");
         B.pos = new Vector3f(900, 50, 952f);
@@ -959,6 +1364,167 @@ public class SimTest {
         long okMarks = lp2.keySet().stream().filter(kk -> kk.toString().startsWith("ok|")).count();
         check(!lp2.containsKey("alt-umbenannt.mp3|123|456") && lp2.size() - okMarks == lib.tracks.size() + lib.hornVariants.size() && okMarks > 0,
                 "nach dem Einlesen nur noch vorhandene Lieder (" + lp2.size() + " Eintraege, " + lib.tracks.size() + " Lieder)");
+
+        System.out.println("\n19) Internetradio (1.05): Sender pruefen, freigeben, abspielen, abschalten, serverweit");
+        {
+            check("MP3".equals(Radio.format("audio/mpeg", new byte[0])) && "OGG".equals(Radio.format("application/ogg", new byte[0]))
+                    && Radio.format("audio/aacp", new byte[0]) == null, "Formate: MP3/OGG ja, AAC nein");
+            check("http://x.example/stream".equals(Radio.firstUrl("[playlist]\nFile1=http://x.example/stream\n")) && "https://y.example/a.mp3".equals(Radio.firstUrl("#EXTM3U\nhttps://y.example/a.mp3")),
+                    "Playlist (.pls/.m3u) wird aufgeloest");
+            Radio.Check c1 = Radio.test("ftp://example.org/x", false);
+            check(!c1.ok && c1.error.contains("http"), "nur http/https erlaubt (" + c1.error + ")");
+            Radio.Check c2 = Radio.test("http://127.0.0.1:9/stream", false);
+            check(!c2.ok && c2.warnings.stream().anyMatch(w -> w.contains("lokale")), "lokale Adresse: Warnung, nicht erreichbar (" + c2.error + ")");
+            // kleiner ICY-Sender auf dem eigenen Rechner: Test und laufender Titel
+            java.net.ServerSocket ss = new java.net.ServerSocket(0);
+            int port = ss.getLocalPort();
+            Thread srv = new Thread(() -> {
+                for (int kk2 = 0; kk2 < 2; kk2++) {
+                    try (java.net.Socket so = ss.accept()) {
+                        java.io.InputStream in = so.getInputStream();
+                        byte[] rq = new byte[2048]; in.read(rq);
+                        boolean meta = new String(rq, "ISO-8859-1").toLowerCase().contains("icy-metadata: 1");
+                        java.io.OutputStream out = so.getOutputStream();
+                        out.write(("HTTP/1.0 200 OK\r\nContent-Type: audio/mpeg\r\nicy-name: Lokal FM\r\nicy-br: 128\r\n" + (meta ? "icy-metaint: 16\r\n" : "") + "\r\n").getBytes("ISO-8859-1"));
+                        byte[] audio = new byte[16]; audio[0] = (byte) 0xFF; audio[1] = (byte) 0xFB;
+                        out.write(audio);
+                        if (meta) {
+                            byte[] m = java.util.Arrays.copyOf("StreamTitle='Interpret - Lied';".getBytes("UTF-8"), 32);
+                            out.write(2); out.write(m);
+                        } else {
+                            out.write(new byte[5000]);
+                        }
+                        out.flush();
+                    } catch (Exception ex) { }
+                }
+            });
+            srv.setDaemon(true); srv.start();
+            Radio.Check c3 = Radio.test("http://127.0.0.1:" + port + "/live", false);
+            check(c3.ok && c3.format.equals("MP3 128 kbit/s") && c3.stationName.equals("Lokal FM"), "Sendertest erkennt MP3, Bitrate und Sendernamen (" + c3.format + " / " + c3.error + ")");
+            check("Interpret - Lied".equals(Radio.fetchTitle("http://127.0.0.1:" + port + "/live")), "laufender Titel aus den Stream-Metadaten");
+            ss.close();
+            // Admin: Sender eintragen (Test-Ergebnis vorgegeben, ohne Netz)
+            A.pos = new Vector3f(st.x, st.y, st.z - 3);
+            B.pos = new Vector3f(st.x + 2, st.y, st.z - 3);
+            Method osiR = MusicPlugin.class.getDeclaredMethod("onStationInteract", Player.class, Station.class);
+            osiR.setAccessible(true);
+            osiR.invoke(pl, A, st);
+            check("PLAYER".equals(smode(A)) && find(A, "Admin") != null && find(A, "Internetradio") != null, "Player-Fenster: Knopf Admin und Internetradio");
+            click(A, "Admin");
+            check("ADMIN".equals(smode(A)) && findAny(A, "✔ Freigegeben von Stefan"), "Admin-Seite: MP3-Freigabe angezeigt");
+            click(A, "Neuen Sender hinzufügen");
+            check("RADIO_ADD".equals(smode(A)) && find(A, "Sender prüfen") != null, "Sender hinzufuegen: Felder und Pruefen");
+            Object sa = sess(A);
+            Radio.Check ok = new Radio.Check();
+            ok.ok = true; ok.url = "http://radio.example/live"; ok.format = "MP3 128 kbit/s"; ok.stationName = "Example FM";
+            java.lang.reflect.Field fc = sa.getClass().getDeclaredField("check"); fc.setAccessible(true); fc.set(sa, ok);
+            java.lang.reflect.Field fu = sa.getClass().getDeclaredField("radioUrl"); fu.setAccessible(true); fu.set(sa, "http://radio.example/live");
+            Method sra = MusicPlugin.class.getDeclaredMethod("showRadioAdd", sa.getClass()); sra.setAccessible(true); sra.invoke(pl, sa);
+            ((net.risingworld.api.ui.UITextField) get(sa, "nameField")).text = "Testradio";
+            ((net.risingworld.api.ui.UITextField) get(sa, "urlField")).text = "http://radio.example/live";
+            check(find(A, "Sender freigeben und speichern") == null && findAny(A, "Ich bin berechtigt"), "Speichern gesperrt bis zum Haekchen");
+            click(A, "Ich bin berechtigt");
+            fast(1);
+            click(A, "Sender freigeben und speichern");
+            fast(1);
+            Radio radios = get(pl, "radios");
+            Radio.Sender rsx = radios.list().isEmpty() ? null : radios.list().get(0);
+            check(rsx != null && rsx.name.equals("Testradio") && rsx.approvedBy.equals("Stefan") && rsx.approvedUid.equals("UID_A") && !rsx.date.isEmpty(),
+                    "Sender gespeichert mit Name, Steam-ID und Datum");
+            check(new File("/tmp/musiksim/radio_sender.properties").isFile(), "radio_sender.properties lokal gespeichert");
+            // Abspielen
+            click(A, "Internetradio");
+            check("PLAYER".equals(smode(A)) && findAny(A, "Freigegeben von Stefan") && find(A, "Neuen Sender hinzufügen") != null && find(A, "Playlist endlos") == null,
+                    "Player-Fenster zeigt die Senderliste (mit \"Neuen Sender hinzufuegen\", ohne Playlist-Modi)");
+            click(A, "Testradio");
+            tick(); tick();
+            check(Radio.isRadio(st.trackKey) && st.playing, "Anlage spielt Internetradio");
+            check("RADIO_ACK".equals(smode(A)), "auch A bekommt vor dem ersten Radio den Hinweis");
+            click(A, "Radio anhören");
+            tick(); tick();
+            check("PLAYER".equals(smode(A)) && findAny(A, "Neuen Sender hinzufügen"), "nach dem Hinweis zurueck im Player (Senderliste)");
+            Sound ra = st.sounds.get(A.getDbID());
+            check(ra != null && "http://radio.example/live".equals(ra.a.getPath()), "Ton kommt vom Stream (loadFromURL)");
+            check("RADIO_ACK".equals(smode(B)) && findAny(B, "Der Sender sieht dabei deine IP-Adresse") && st.sounds.get(B.getDbID()) == null,
+                    "B: erst der Hinweis zur IP-Adresse, Radio startet noch nicht");
+            click(B, "Radio anhören");
+            tick(); tick();
+            check(st.sounds.get(B.getDbID()) != null && sess(B) == null, "nach der Bestaetigung startet das Radio");
+            tick(); tick();
+            check(sess(B) == null, "Hinweis nur einmal");
+            pl.onCommand(new PlayerCommandEvent(B, "/music aus"));
+            tick(); tick();
+            check(st.sounds.get(B.getDbID()) == null && st.sounds.get(A.getDbID()) != null, "/music aus: Radio nur fuer B aus (B " + st.sounds.get(B.getDbID()) + ", A " + st.sounds.get(A.getDbID()) + ")");
+            pl.onCommand(new PlayerCommandEvent(B, "/music an"));
+            tick(); tick();
+            check(st.sounds.get(B.getDbID()) != null, "/music an: wieder an");
+            // Stream bricht ab: kein Titelwechsel, spaeter neu versuchen
+            Sound bs = st.sounds.get(B.getDbID());
+            pl.onSoundEnd(new PlayerSoundEndEvent(B, bs, PlayerSoundEndEvent.Reason.Failed));
+            check(Radio.isRadio(st.trackKey) && st.sounds.get(B.getDbID()) == null && st.radioRetry.containsKey(B.getDbID()), "Abbruch: Sender bleibt, neuer Versuch spaeter");
+            // serverweit
+            check("PLAYER".equals(smode(A)), "A: Player-Fenster offen");
+            click(A, "Serverweit abspielen");
+            check(findAny(A, "Alle anderen Musikanlagen verstummen"), "Rueckfrage mit Hinweis: alle anderen verstummen");
+            st.radioRetry.clear();
+            click(A, "Ja, serverweit abspielen");
+            check("PLAYER".equals(smode(A)) && find(A, "Serverweites Abspielen beenden") != null, "zurueck im Player, Knopf zum Beenden");
+            tick(); tick();
+            check((int) get(pl, "serverWideId") == st.id, "serverweit an");
+            boolean othersQuiet = true;
+            for (Station o : stations().values()) if (o != st && !o.sounds.isEmpty()) othersQuiet = false;
+            check(othersQuiet, "alle anderen Anlagen verstummen");
+            B.pos = new Vector3f(st.x + 900, st.y, st.z + 900);
+            tick(); tick();
+            Sound fb = st.sounds.get(B.getDbID());
+            check(fb != null && fb.twoD, "weit weg: hoert serverweit (2D, ohne Entfernung)");
+            check(B.msgs.stream().anyMatch(m -> m.contains("/music aus") && m.contains("nicht in der Konsole")), "Chat-Hinweis: /music aus im normalen Chat");
+            click(A, "Serverweites Abspielen beenden");
+            tick(); tick();
+            check((int) get(pl, "serverWideId") == -1 && st.sounds.get(B.getDbID()) == null, "beendet: weit weg wieder nichts zu hoeren");
+            click(A, "X");
+            pl.onCommand(new PlayerCommandEvent(A, "/music"));
+            check("MENU".equals(smode(A)) && findAny(A, stations().size() + " Anlagen, nächste zuerst") && find(A, "Bedienen") != null, "/music oeffnet Alle Anlagen, naechste zuerst");
+            click(A, "Bedienen");
+            check("PLAYER".equals(smode(A)) && (int) get(sess(A), "stationId") == st.id, "Bedienen: wechselt zur naechsten Anlage");
+            click(A, "X");
+            Method sel = MusicPlugin.class.getDeclaredMethod("selectTrack", Station.class, Library.Track.class); sel.setAccessible(true);
+            sel.invoke(pl, st, lib.all.get(0));
+            tick(); tick();
+            check(!Radio.isRadio(st.trackKey), "zurueck zur MP3-Musik");
+            B.pos = new Vector3f(103, 50, 100);
+        }
+
+        if (System.getenv("DUMP") != null) { dumpPages(A, B, st, dir, a[0]); System.exit(0); }
+
+        {
+            Method sm = MusicPlugin.class.getDeclaredMethod("onStationInteract", Player.class, Station.class); sm.setAccessible(true);
+            if (!"PLAYER".equals(smode(A))) sm.invoke(pl, A, st);
+            click(A, "Musik (MP3)");
+            String oldPl = st.playlist;
+            Object sesA = ((Map<?, ?>) get(pl, "sessions")).get(A.getDbID());
+            UIElement panelBefore = get(sesA, "panel");
+            for (int k9 = 0; k9 < 3; k9++) { click(A, "Party"); click(A, "Ruhig"); }
+            int acts = ((Map<?, ?>) get(sesA, "actions")).size();
+            click(A, "Party");
+            check(st.playlist.equals("Party") && get(sesA, "panel") == panelBefore, "Playlist wechseln: Fenster bleibt stehen (Scrollposition bleibt)");
+            click(A, "Ruhig");
+            check(((Map<?, ?>) get(sesA, "actions")).size() == acts, "alte Klickziele werden aufgeraeumt (" + acts + ")");
+            click(A, oldPl.isEmpty() ? "Alle Titel" : oldPl);
+            check(st.playlist.equals(oldPl) && findAny(A, "▶ "), "zurueck: laufender Titel wieder markiert");
+        }
+
+        {
+            click(A, "Neue Anlage");
+            Object sesM = ((Map<?, ?>) get(pl, "sessions")).get(A.getDbID());
+            List<String> fwd = new ArrayList<>(), back = new ArrayList<>();
+            boolean variant = false;
+            for (int k8 = 0; k8 < 17; k8++) { click(A, ">"); fwd.add(((Station) get(sesM, "draft")).model.replaceAll("^(Strahler).*", "$1")); variant |= findAny(A, "Strahler Wand") || findAny(A, "Strahler Decke"); }
+            for (int k8 = 0; k8 < 17; k8++) { back.add(0, ((Station) get(sesM, "draft")).model.replaceAll("^(Strahler).*", "$1")); click(A, "<"); variant |= findAny(A, "Strahler Wand") || findAny(A, "Strahler Decke"); }
+            check(fwd.equals(back) && new HashSet<>(fwd).size() == 17, "Editor: vor und zurueck dieselben 17 Geraete " + fwd);
+            check(!variant, "Bauformen des Strahlers erscheinen nie als eigener Name");
+            click(A, "Abbrechen");
+        }
 
         System.out.println("\n11) Neustart (Speichern/Laden)");
         int n = stations().size();

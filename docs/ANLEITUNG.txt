@@ -1,4 +1,4 @@
-MUSIK 1.04 - ANLEITUNG   (English: INSTRUCTIONS.txt)
+MUSIK 1.05 - ANLEITUNG   (English: INSTRUCTIONS.txt)
 by SUF - der Programmcode wurde mit Hilfe von Claude (KI von Anthropic) erstellt
 ============================================================
 
@@ -11,14 +11,59 @@ RECHTLICHER HINWEIS / HAFTUNGSAUSSCHLUSS - BITTE ZUERST LESEN
  - Mit dem Ablegen von Musik im Ordner music und mit dem Abspielen bestaetigt der Administrator bzw. Spieler, dass er
    die noetigen Rechte besitzt und die Verantwortung fuer die Wiedergabe uebernimmt.
  - Der Administrator haftet selbst fuer die auf seinem Server abgespielte Musik.
- - Jeder Spieler muss das beim ersten Verwenden im Spiel bestaetigen (beim ersten /music bzw. beim ersten F auf
-   eine Anlage). Ohne Bestaetigung ist das Plugin fuer ihn gesperrt. Die Bestaetigungen werden mit Datum und Name
-   in Plugins\Musik\zustimmungen.properties gespeichert.
+ - Ab 1.05 gibt der Administrator die MP3-Musik einmalig fuer den ganzen Server frei (Haekchen im Spiel, Name und
+   Steam-ID werden automatisch eingetragen). Bis dahin bleibt die MP3-Musik aus. Gespeichert wird lokal in
+   Plugins\Musik\zustimmungen.properties (nichts online). Kommen spaeter neue MP3s dazu, bestaetigt der Admin beim
+   Einlesen nur noch diese; bis dahin bleiben nur die neuen Titel aus.
+ - Optional kann der Admin zusaetzlich verlangen, dass jeder Spieler beim ersten Verwenden selbst bestaetigt
+   (Admin > "Jeder Spieler muss bestaetigen", ab Werk aus).
+ - Internetradio: Jeder Sender muss vom Admin einzeln geprueft und mit Haekchen freigegeben werden. Der Admin
+   bestaetigt damit, dass er berechtigt ist, den Sender fuer andere Spieler abzuspielen (Lizenz, z. B. GEMA).
+   Es werden keine Sender mitgeliefert.
  - Der Autor (SUF) stellt nur den Player zur Verfuegung und uebernimmt - soweit gesetzlich zulaessig - keine Haftung
    fuer die Nutzung des Plugins, insbesondere nicht fuer Rechtsverletzungen durch abgespielte Inhalte. Das Plugin
    wird ohne Gewaehr bereitgestellt.
 
-NEU IN VERSION 1.04   (benoetigt Rising World ab 0.9.4.5)
+NEU IN VERSION 1.05   (benoetigt Rising World ab 0.9.4.5)
+ - Neues Menue: ein grosses Fenster mit festem Menue links, nur der Inhalt rechts wechselt. Oben die Seiten der
+   Anlage (Musik, Internetradio, Lichtshow, Anlage einstellen), darunter Alle Anlagen, Neue Anlage, Meine
+   Einstellungen und Admin. Auf den uebrigen Seiten bleibt unten links ein kleiner Player sichtbar.
+   F oeffnet MP3 oder Internetradio, je nachdem, was gerade laeuft; /music oeffnet "Alle Anlagen".
+ - Lichtshow: drei neue Geraete, deren Licht im Takt der Musik wechselt. Der Takt jedes Titels wird beim ersten
+   Abspielen einmal im Hintergrund bestimmt und im Ordner takt\ gemerkt (nicht im Ordner music).
+   Discokugel:  Spiegelkugel an der Decke, dreht sich; innen drei farbige Lichter (Rot, Gruen, Blau) mit Schatten,
+                die viele farbige Lichtpunkte an Boden, Waende und Decke werfen.
+   Leuchtkugel: silberne Kugel mit runden, warm leuchtenden Punkten; dieselbe Lichttechnik wie die Discokugel,
+                runde Lichtpunkte. Farbe der Punkte einstellbar (Vorgaben oder R/G/B), auf Wunsch wechselt sie
+                mit den Lichtern.
+   Strahler:    Buehnenstrahler mit Buegel und vier Klappen. Steht auf dem Boden, haengt an der Wand oder an der
+                Decke (wird beim Aufstellen automatisch gewaehlt). Lichtkegel 10-90 Grad, Kopf neigbar, Farben alle
+                gleich oder wechselnd, Lauflicht, sichtbarer Lichtkegel (Werkseinstellung aus, kostet Leistung).
+                Koppelt sich automatisch an eine spielende Anlage in der Naehe (abschaltbar), hoechstens 10 je Anlage.
+                Bewegung im Takt: Der Kopf schwenkt auf und ab, mehrere Strahler gemeinsam, gegenlaeufig oder als
+                Welle. "Gemeinsam einstellen": eine Aenderung gilt fuer alle gekoppelten Strahler.
+ - Alle drei spielen auch selbst Musik oder werden mit einer Anlage im Umkreis gekoppelt (ab Werk bis 100 m):
+   dann ohne eigenen Ton, sie folgen Titel und Takt der anderen Anlage.
+ - Seite "Lichtshow": Lichtstaerke bis 500 %, Lichtmodus (Automatisch / Im Takt / Lautstaerke), Wechsel (jeder 1.,
+   2., 4., 8. oder 16. Schlag), Versatz, Qualitaet (Kugeln).
+ - Seite "Meine Einstellungen" (gilt nur fuer den eigenen Bildschirm): eigene Lichtstaerke, Blitzeffekte aus (nur
+   sanfte Farbwechsel, bei Lichtempfindlichkeit), Internetradio fuer sich an/aus, Sprache. Besucher ohne Bedienrecht
+   kommen mit F auf eine Kugel oder einen Strahler direkt hierher.
+ - Internetradio: der Admin traegt Sender ein (Name und Stream-Adresse), das Plugin prueft sie, der Admin gibt sie
+   mit Haekchen frei. Seite "Internetradio": Senderliste mit Scrollbalken, laufender Titel des Senders
+   (wenn der Sender ihn mitschickt). Vor dem ersten Hoeren bestaetigt jeder Spieler einmal den Hinweis, dass der
+   Sender seine IP-Adresse sieht. Mit /music aus bzw. /music an schaltet jeder das Radio fuer sich ab und an.
+ - Serverweit abspielen (nur Admin, nur Internetradio): ein Sender fuer alle Spieler auf dem Server, ueberall
+   hoerbar; alle anderen Anlagen verstummen so lange. Vorher kommt eine Rueckfrage.
+ - Seite "Admin": alles auf einer Seite - MP3-Freigabe, Spieler-Bestaetigung, Anlagen pro Spieler, Hoerradius,
+   Koppeln, Spielmusik, Animationen, Radiosender und wer Anlagen aufstellen darf.
+ - Neue Musik: Beim Einlesen bestaetigt der Admin nur wirklich neue Titel, die vorhandene Musik laeuft weiter.
+ - "Alle Anlagen": naechste zuerst, mit Bedienen, Verschieben und Loeschen (mit Rueckfrage).
+ - Editor beim Aufstellen durchsichtiger und kleiner, damit die Vorschau gut zu sehen ist.
+ - Orgel: Leisten, Saeulen und Pfeifen geschlossen, Deckplatte ergaenzt. Radio alt und Stereoanlage: weniger Flimmern.
+ - Grundgroesse von Discokugel, Leuchtkugel und Strahler: 200 %.
+
+NEU IN VERSION 1.04
  - Fortschrittsbalken im Player-Fenster mit gespielter Zeit und Gesamtlaenge. Ein Klick auf den Balken springt an
    diese Stelle im Titel - fuer alle Zuhoerer der Anlage.
  - Wer spaeter in Hoerweite kommt, steigt an der richtigen Stelle ein: Sobald der Titel beim Spieler wirklich laeuft,
@@ -98,18 +143,21 @@ UPDATE (von 1.0 oder 1.01)
 WAS IST DAS?
  Musikanlagen fuer Rising World: Stereoanlage, PA-Anlage, Lautsprecher (Standbox), kleine Lautsprecher,
  Trichterlautsprecher, alte Stereoanlage (mit Plattenspieler), altes Radio, Wanddisplay, Schalttafel, TV, Jukebox,
- Spieluhr und Orgel.
+ Spieluhr, Orgel - und fuer die Lichtshow Discokugel, Leuchtkugel und Strahler. Dazu Internetradio.
  Anlage anschauen und F druecken: das Player-Fenster mit Playlists, Titelliste, "Jetzt laeuft", Liedlaenge,
  Wiedergabe-Modi und Lautstaerke. Die Musik hoert nur, wer in der Naehe ist. Solange man eine laufende Anlage hoert,
  ist die Spielmusik aus (Schritte, Wind, Tiere usw. bleiben).
 
-INSTALLATION   (Musik 1.04 benoetigt Rising World ab Version 0.9.4.5)
+INSTALLATION   (Musik 1.05 benoetigt Rising World ab Version 0.9.4.5)
  Einzelspieler/Host: Spiel beenden, Ordner "Musik" nach ...\RisingWorld\Plugins\ kopieren, sodass
                      ...\RisingWorld\Plugins\Musik\Musik.jar entsteht. Spiel starten.
  Server:             Server stoppen, Ordner "Musik" in den Plugins-Ordner des Servers kopieren, Server starten.
  Update:             Musik.jar, models\, icons\ und sounds\ ersetzen. stations\, music\ (mit allen Unterordnern),
-                     settings.properties und zustimmungen.properties behalten (Anlagen, Musik und Playlists,
-                     Einstellungen, Bestaetigungen der Spieler).
+                     takt\, settings.properties, zustimmungen.properties, musik_geprueft.properties,
+                     radio_sender.properties, radio_spieler.properties und licht_spieler.properties behalten (Anlagen, Musik und Playlists,
+                     Einstellungen, Freigaben, Radiosender).
+                     Nach dem Update auf 1.05 fragt das Plugin den Admin beim ersten F bzw. /music einmal nach der
+                     MP3-Freigabe; bis dahin bleibt die MP3-Musik aus.
  Nach einem Update:  Server lieber neu starten als "refreshplugins" (sonst koennen offene Fenster leere
                      "null"-Texte zeigen).
  Mit OZ Tools:       Server mit dem Plugin "OZ Tools" (ab 0.35.0) koennen Musik ueber /ozt config im Plugin Manager
@@ -121,7 +169,7 @@ INSTALLATION   (Musik 1.04 benoetigt Rising World ab Version 0.9.4.5)
                      (Einstellung allowWindowsUpdate), dort dann wie oben von Hand aktualisieren.
 
 SCHNELLSTART
- 1. /music im Chat (oder F auf eine Anlage > "Verwaltung der Anlage" > "Uebersicht der Anlagen") > "Neue Anlage".
+ 1. /music im Chat (oder F auf eine Anlage) > links "Neue Anlage".
  2. Die Anlage erscheint am Fadenkreuz. Mit < > das Geraet waehlen, mit den Pfeiltasten verschieben
     (Bild auf/ab = Hoehe), drehen, Groesse, Hoerradius, Lautstaerke einstellen > "Speichern".
  3. Anlage anschauen, F druecken: das Player-Fenster geht auf > Abspielen. Nochmal F oder X schliesst es.
@@ -156,8 +204,21 @@ DIE GERAETE (Animationen nur waehrend Musik laeuft, ausser der Antenne)
                        faehrt hoch und dreht sich, Walze und Schluessel drehen mit, dezentes Licht   (300 %)
  Orgel / Orgel Holz    barocke Kabinettorgel in Kirchengroesse (dunkles Holz mit Gold oder Mahagoni); Tasten bewegen sich wie beim
                        Spielen, Notenleuchte leuchtet bei Musik; ohne Bank (selbst bauen)            (190 %)
+ Discokugel            Spiegelkugel an der Decke, dreht sich; Lichtpunkte im Takt                     (200 %)
+ Leuchtkugel           silberne Kugel an der Decke mit warm leuchtenden Punkten; runde Lichtpunkte   (200 %)
+ Strahler              Buehnenstrahler fuer Boden, Wand oder Decke; Lichtkegel im Takt; Linse leuchtet
+                       bei Musik                                                                    (200 %)
+ Kugeln: Fadenkreuz auf die Decke richten. Strahler: auf Boden, Wand oder Decke - die passende Halterung
+ wird automatisch gewaehlt.
 
-DAS PLAYER-FENSTER (F auf eine Anlage)
+DAS MENUE (F auf eine Anlage oder /music)
+ Links steht immer dasselbe Menue, rechts wechselt der Inhalt. Graue Punkte sind gerade nicht moeglich.
+ Diese Anlage:  Musik (MP3) | Internetradio | Lichtshow (nur Kugeln und Strahler) | Anlage einstellen (Besitzer, Admin)
+ Allgemein:     Alle Anlagen (Spieler: Meine Anlagen) | Neue Anlage | Meine Einstellungen | Admin (nur Admins)
+ Unten links:   kleiner Player (auf allen Seiten ausser Musik und Internetradio), Sprache, Version
+ F, X oder ESC schliesst das Fenster.
+
+SEITE "MUSIK (MP3)"
  Links:      Playlists ("Alle Titel" und die Unterordner von music) und "Musik neu einlesen" (hoechstens alle 10 s)
  Mitte:      Titelliste der gewaehlten Playlist; Klick auf einen Titel spielt ihn, der laufende ist markiert
  Unten:      "Jetzt laeuft" mit vollem Titel, Interpret, Fortschrittsbalken (gespielte Zeit / Gesamtlaenge,
@@ -165,22 +226,66 @@ DAS PLAYER-FENSTER (F auf eine Anlage)
              Lautstaerke - und +
  Modi:       Playlist endlos | Song endlos | Song einmal (dann Stopp) | Playlist einmal (dann Stopp) | Zufall
  Jukebox:    waehrend des Plattenwechsels steht dort "Changing record ..."
- Oben:       "Verwaltung der Anlage" (nur Besitzer und Admin), X schliesst das Fenster
  Haben mehrere Spieler das Fenster derselben Anlage offen, sehen alle jede Aenderung sofort.
  Lange Listen haben einen Scrollbalken (Mausrad). Falls das Scrollen nicht klappt: scrollLists=false (Blaettern).
 
-VERWALTUNG DER ANLAGE (Knopf im Player-Fenster, eigene Seite, nur Besitzer und Admin)
- Hoerradius - / +
- Bedienen duerfen: Nur ich + Admins / Alle Spieler   "Alle Spieler" = jeder, auch Besucher, darf die Anlage bedienen
- Anlage bearbeiten                 Editor fuer genau diese Anlage (Position, Drehung, Geraet, Groesse, Radius, Lautstaerke)
- Uebersicht der Anlagen            wer /music nutzen darf: alle eigenen Anlagen, neue Anlage, Musikliste
- Plugin-Einstellungen              nur Admin: Einstellungen fuer alle Anlagen
- Zurueck zum Player (oben rechts), X oder ESC schliesst das Fenster
+SEITE "ANLAGE EINSTELLEN" (nur Besitzer und Admin)
+ Hoerradius und Lautstaerke - / +
+ Wer darf bedienen: Nur ich + Admins / Alle Spieler   "Alle Spieler" = jeder, auch Besucher, darf die Anlage bedienen
+ Verschieben, drehen, Geraet, Groesse ...             Editor mit Vorschau in der Welt
+ Diese Anlage loeschen                                 mit Rueckfrage
+
+SEITE "ALLE ANLAGEN" (Spieler: "Meine Anlagen")
+ Naechste zuerst, mit Entfernung, Besitzer und laufendem Titel. Bedienen (das Menue gilt dann fuer diese Anlage),
+ Verschieben, Loeschen.
+
+SEITE "ADMIN" (nur Admins)
+ Musik:      Freigabe (von wem, wann), wartende neue Titel, Musik neu einlesen, "Jeder Spieler muss bestaetigen"
+ Anlagen:    Anlagen pro Spieler, groesster Hoerradius, Lichter koppeln bis
+ Wiedergabe: Spielmusik beim Zuhoeren, Animationen
+ Radio:      freigegebene Sender entfernen, neuen Sender hinzufuegen
+ Rechte:     alle Spieler oder nur erlaubte Spieler duerfen Anlagen aufstellen, Spieler erlauben / sperren
 
 WER DARF WAS?
  - Admins: alles, beliebig viele Anlagen. Musik in den Ordner legen kann nur der Admin.
- - Erlaubte Spieler (/music > Einstellungen > Erlauben): bis zu 3 Anlagen (einstellbar).
- - Bedienen: Besitzer und Admins; mit "Fuer alle" freigegeben: jeder Spieler.
+ - Erlaubte Spieler (Admin > "Nur erlaubte Spieler" > erlaubt): bis zu 3 Anlagen (einstellbar).
+ - Bedienen: Besitzer und Admins; mit "Alle Spieler" freigegeben: jeder Spieler.
+
+SEITE "LICHTSHOW" (Discokugel, Leuchtkugel und Strahler)
+ Fuer die Anlage (wer sie bedienen darf, gilt fuer alle Zuschauer):
+  Lichtstaerke 10-500 %, Lichtmodus Automatisch / Im Takt / Lautstaerke, Wechsel jeder 1./2./4./8./16. Schlag,
+  Versatz (halber Schlag, falls ein Titel "neben" dem Takt liegt).
+  Kugeln: Qualitaet Hoch (3 Farben mit Lichtpunkten) / Mittel (1 Farbe) / Niedrig (nur farbiges Raumlicht).
+  Leuchtkugel: Leuchtfarbe (Vorgaben, R/G/B in 15er-Schritten), "Farbe wechselt mit Licht".
+  Strahler: Lichtkegel 10-90 Grad, Neigung -90 bis +90 Grad, Farben alle gleich / wechselnd, Lauflicht,
+  Lichtkegel sichtbar (kostet Leistung), Automatisch koppeln.
+  Bewegung im Takt (Strahler): aus / gemeinsam / gegenlaeufig / Welle, Schwenk 5-60 Grad um die eingestellte Neigung;
+  das Tempo folgt "Wechsel". Gemeinsam einstellen: jede Aenderung gilt fuer alle Strahler an derselben Anlage (die
+  Neigung nur bei gleicher Aufstellung).
+  Koppeln: "Mit Anlage koppeln ..." zeigt die Anlagen im Umkreis (Admin-Einstellung "Lichter koppeln bis",
+  ab Werk 100 m); gekoppelt gibt es keinen eigenen Ton, Bedienknoepfe steuern die gekoppelte Anlage.
+ Fuer dich selbst (Seite "Meine Einstellungen", gespeichert): Meine Lichtstaerke (Besucher), Blitzeffekte an/aus.
+ Hinweis: Die Lichtwechsel erzeugen keine Log-Zeilen. Die Leuchtpunkte der Leuchtkugel mit "Farbe wechselt mit
+ Licht" erzeugen hoechstens einmal pro Sekunde eine Zeile "REFRESH ASSET", mit fester Farbe nur bei Start/Stopp.
+ Lichtempfindlichkeit: Wer empfindlich auf Lichtblitze reagiert, schaltet unter "Meine Einstellungen" die Blitzeffekte aus.
+
+INTERNETRADIO
+ Sender eintragen (nur Admin): "Internetradio" oder "Admin" > "Neuen Sender hinzufuegen". Name und Stream-Adresse eingeben, "Sender pruefen":
+  - nur http:// und https://, Weiterleitungen werden einzeln geprueft, Zeit- und Datengrenzen
+  - Playlists (.m3u/.pls) werden aufgeloest; das Spiel spielt MP3- und OGG-Streams (kein AAC, kein HLS/.m3u8)
+  - lokale Netzwerkadressen ergeben eine Warnung (andere Spieler erreichen sie meist nicht)
+  Danach mit Haekchen bestaetigen und speichern. Gespeichert werden Name, Adresse, Format sowie Name und Steam-ID
+  des Admins und Datum - nur lokal in radio_sender.properties. Entfernen unter "Admin".
+ Abspielen: "Internetradio" > Sender anklicken. Zurueck/Weiter wechseln den Sender. Angezeigt
+  werden Sendername, laufender Titel (falls der Sender ihn mitschickt, etwa alle 20 s abgefragt), Format und
+  "Freigegeben von ... am ...". Disco- und Leuchtkugel laufen beim Radio im sanften Modus (kein Takt).
+ Spieler: Der Ton kommt direkt vom Sender zum Spieler - der Sender sieht dabei dessen IP-Adresse. Vor dem ersten
+  Hoeren erscheint deshalb einmal ein Hinweis; erst nach "Radio anhoeren" startet der Ton. Abschalten fuer sich:
+  /music aus, wieder an: /music an (im normalen Chat, nicht in der Konsole) oder unter "Meine Einstellungen".
+ Serverweit abspielen (nur Admin): unter "Internetradio" > "Serverweit abspielen ..." (nach
+  Rueckfrage). Der Sender ist dann fuer alle Spieler ueberall zu hoeren, alle anderen Anlagen verstummen. Immer nur
+  eine Anlage gleichzeitig. Im Chat erhalten alle (auch spaeter Dazukommende, einmal pro Sitzung) den Hinweis auf
+  /music aus. Beenden mit "Serverweites Abspielen beenden" oder durch Stoppen der Anlage.
 
 MUSIK UND PLAYLISTS (nur durch den Admin)
  - MP3-Dateien kommen in den Ordner Plugins\Musik\music.
@@ -191,7 +296,9 @@ MUSIK UND PLAYLISTS (nur durch den Admin)
    "01 - Titel (Interpret).mp3", "02 - ..." (die Nummer wird nicht angezeigt).
  - Soll ein Lied in mehreren Playlists vorkommen, die Datei in jeden Ordner kopieren (die Spieler laden jede Kopie
    einmal herunter).
- - Neue Musik: MP3 ablegen, dann im Player-Fenster "Musik neu einlesen". Kein Neustart noetig.
+ - Neue Musik: MP3 ablegen, dann auf der Seite "Musik (MP3)" "Musik neu einlesen". Kein Neustart noetig.
+   Der Admin bestaetigt die neuen Titel mit einem Klick (Nutzungsrechte, oeffentliche Wiedergabe). Gemerkt wird das
+   in musik_geprueft.properties (Dateiname und Groesse); Verschieben in einen anderen Unterordner fragt nicht neu.
  - Titel entfernen: Datei loeschen und neu einlesen. Anlagen, die ihn spielen, springen zum naechsten Titel.
  - Ordner umbenannt oder geloescht: Anlagen mit dieser Playlist spielen "Alle Titel".
  - Keine Obergrenze. Ein Titel wird erst geladen, wenn er gespielt wird, und nach 10 Minuten ohne Nutzung
@@ -230,8 +337,7 @@ WIEDERGABE
  - Ist niemand in der Naehe, haelt die Anlage an und spielt weiter, sobald jemand kommt.
  - Der Zustand (laeuft, Titel, Position) bleibt ueber einen Neustart erhalten.
 
-EINSTELLUNGEN (F > Verwaltung der Anlage > Plugin-Einstellungen bzw. /music > Einstellungen, oder settings.properties
-bei gestopptem Server)
+EINSTELLUNGEN (Menue > Admin, oder settings.properties bei gestopptem Server)
  maxPerPlayer=3            Anlagen pro erlaubtem Spieler
  allowAll=false            true = jeder Spieler darf Anlagen aufstellen
  minRadius=3, maxRadius=60, defaultRadius=20, defaultVolume=0.8
@@ -246,6 +352,10 @@ bei gestopptem Server)
  lightIntensity=1.0        Innenbeleuchtung der Jukebox (0 = aus, 2 = doppelt)
  scale.<Modell>=...        Grundgroesse je Modell beim Aufstellen (z. B. scale.Jukebox=2.0, scale.TV=1.5)
  scrollLists=true          Listen im Player-Fenster mit Scrollbalken; false = Blaettern mit Pfeilknoepfen
+ scrollStep=3.3            Mausrad-Schritt in den Listen
+ linkRadius=100            Kugeln/Strahler koppeln bis zu dieser Entfernung (m)
+ playerConsent=false       true = jeder Spieler muss beim ersten Verwenden selbst bestaetigen
+ serverWide=-1             Anlage, die gerade serverweit spielt (wird vom Plugin gesetzt)
  keyFallback=true, interactDistance=5, mirrorX=true, streamMusic=true, crosshairIcon=true, colliderLayer=-1
  Hinweis: Jede Lichtaenderung ist ein kleines Netzwerkpaket ("REFRESH ASSET" im Server-Log). Waehrend des
  Spielens aendern sich nur Jukebox-Bogen (ca. 28/Minute), PA-Lichtband (ca. 6/Minute),

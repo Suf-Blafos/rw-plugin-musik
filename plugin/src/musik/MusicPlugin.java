@@ -71,7 +71,7 @@ import net.risingworld.api.worldelements.Model;
  */
 public class MusicPlugin extends Plugin implements Listener {
 
-    static final String VERSION = "1.04";
+    static final String VERSION = "1.05";
 
     // ------------------------------------------------------------------ Einstellungen (settings.properties)
     private int maxPerPlayer = 3;
@@ -79,6 +79,7 @@ public class MusicPlugin extends Plugin implements Listener {
     private float defaultRadius = 20f;
     private float minRadius = 3f;
     private float maxRadius = 60f;
+    private float linkRadius = 100f;                // Discokugel: Kopplung an Anlagen bis zu dieser Entfernung (m)
     private float defaultVolume = 0.8f;
     private boolean stopGameMusic = true;
     private boolean animations = true;
@@ -101,6 +102,7 @@ public class MusicPlugin extends Plugin implements Listener {
     private boolean crosshairIcon = true;
     private int colliderLayer = -1;
     private boolean scrollLists = true;          // Listen im Player-Fenster mit Scrollbalken (false = Blaettern)
+    private float scrollStep = 3.3f;             // Mausrad: eine Raste = etwa 3 Lieder (im Spiel gemessen: 6 -> ~5,4 Zeilen)
     private int nextId = 1;
     private final Map<String, String> allowed = new LinkedHashMap<>();   // UID -> Name
     private final Map<String, String> langs = new HashMap<>();           // UID -> "de"/"en"
@@ -120,6 +122,11 @@ public class MusicPlugin extends Plugin implements Listener {
         defaultScale.put("Spieluhr", 3.0f);
         defaultScale.put("Orgel", 1.9f);
         defaultScale.put("Orgel Holz", 1.9f);
+        defaultScale.put("Discokugel", 2.0f);
+        defaultScale.put("Leuchtkugel", 2.0f);
+        defaultScale.put("Strahler", 2.0f);
+        defaultScale.put("Strahler Decke", 2.0f);
+        defaultScale.put("Strahler Wand", 2.0f);
     }
     /** So weit (Meter) ausserhalb des Hoerradius laeuft der Sound noch weiter (unhoerbar), damit er beim Zurueckkommen nicht neu starten muss. */
     private float keepRange = 25f;
@@ -136,10 +143,7 @@ public class MusicPlugin extends Plugin implements Listener {
     private boolean scaled102 = false;
     private boolean tvScaled = false;
     private static final float[] STEPS = { 1f, 0.1f, 0.01f };
-    private static final int PAGE = 6;
-    private static final int SET_PAGE = 6;
     private static final float HYST = 3f;
-    static final String PIXABAY = "https://pixabay.com/music";
 
     // ------------------------------------------------------------------ Zustand
     private final Object lock = new Object();
@@ -168,7 +172,7 @@ public class MusicPlugin extends Plugin implements Listener {
     private TextureAsset flagDe, flagEn;
     private Library lib;
     private ModelRuntime models;
-    private Timer tickTimer, fastTimer;
+    private Timer tickTimer, fastTimer, discoTimer;
     private long lastHousekeeping;
     private long lastSave;
 
@@ -188,10 +192,20 @@ public class MusicPlugin extends Plugin implements Listener {
         new File(getPath(), "music").mkdirs();
         lib = new Library(new File(getPath(), "music"));
         loadConsent();
+        radios = new Radio(new File(getPath(), "radio_sender.properties"));
+        radios.load();
+        loadRadioPlayers();
         lib.streamed = streamMusic;
+        loadKnown();
         int moved = lib.migrateOldLayout();
         if (moved > 0) log(moved + " Datei(en) aus music/server direkt nach music verschoben (neue Ablage).");
         lib.scan();
+        if (mp3Approved() && lib.known == null) {                      // Umstellung auf 1.05: alles bisher Freigegebene gilt als geprueft
+            lib.known = new HashSet<>();
+            String[] ap = consent.getProperty(MP3_KEY).split("\\|", 3);
+            markKnown(new ArrayList<>(lib.tracks.values()), ap[0] + "|" + (ap.length > 1 ? ap[1] : "?"));
+        }
+        if (!lib.held.isEmpty()) log(lib.held.size() + " neue(r) Titel warten auf die Freigabe durch einen Admin.");
         models = new ModelRuntime(new File(getPath(), "models"), mirrorX);
         models.crosshair = crosshairIcon;
         models.colliderLayer = colliderLayer;
@@ -274,6 +288,9 @@ public class MusicPlugin extends Plugin implements Listener {
         tickTimer.start();
         fastTimer = new Timer(0.1f, 0.1f, -1, this::fast);
         fastTimer.start();
+        discoTimer = new Timer(0.03f, 0.03f, -1, this::discoTick);   // Lichtshow: fein getaktet, damit Wechsel auf dem Schlag sitzen
+        discoTimer.start();
+        loadLightPrefs();
         log("Version " + VERSION + " gestartet. " + stations.size() + " Anlage(n), " + lib.tracks.size() + " Musiktitel (Ordner "
                 + lib.serverDir().getAbsolutePath() + "), Modelle: " + models.names());
     }
@@ -284,6 +301,9 @@ public class MusicPlugin extends Plugin implements Listener {
             for (Session s : new ArrayList<>(sessions.values())) closeSession(s);
             if (tickTimer != null) tickTimer.kill();
             if (fastTimer != null) fastTimer.kill();
+            if (discoTimer != null) discoTimer.kill();
+            beatExec.shutdownNow();
+            metaExec.shutdownNow();
             if (durationsDirty) lib.saveDurations();
             for (Station st : stations.values()) {
                 st.freeze(System.currentTimeMillis());
@@ -342,6 +362,10 @@ public class MusicPlugin extends Plugin implements Listener {
     @EventMethod
     public void onSpawn(PlayerSpawnEvent e) {
         setupKeys(e.getPlayer());
+        synchronized (lock) {
+            Station sw = serverWide();
+            if (sw != null) notifyServerWide(e.getPlayer(), sw);
+        }
     }
 
     private void setupKeys(Player p) {
@@ -366,6 +390,19 @@ public class MusicPlugin extends Plugin implements Listener {
         if (parts.length == 0 || !(parts[0].equalsIgnoreCase("music") || parts[0].equalsIgnoreCase("musik"))) return;
         Player p = event.getPlayer();
         synchronized (lock) {
+            if (parts.length >= 2 && parts[1].toLowerCase().matches("aus|off|an|on")) {    // Internetradio fuer sich ab-/anschalten
+                boolean off = parts[1].equalsIgnoreCase("aus") || parts[1].equalsIgnoreCase("off");
+                if (off) radioOff.add(p.getUID());
+                else {
+                    radioOff.remove(p.getUID());
+                    radioSeen.add(p.getUID());                     // wer es selbst einschaltet, kennt den Hinweis
+                }
+                saveRadioPlayers();
+                p.sendTextMessage(off ? L(p, "Internetradio ist für dich jetzt aus (alle Anlagen und serverweit). Wieder an: /music an",
+                        "Internet radio is now off for you (all stations and server-wide). Turn it back on: /music on")
+                        : L(p, "Internetradio ist für dich wieder an.", "Internet radio is on again for you."));
+                return;
+            }
             if (!canUse(p)) {
                 p.sendTextMessage(L(p, "Du darfst keine Musikanlagen verwalten. Frage einen Admin. (Freigegebene Anlagen kannst du mit F bedienen.)",
                         "You are not allowed to manage music stations. Ask an admin. (You can operate shared stations with F.)"));
@@ -373,6 +410,10 @@ public class MusicPlugin extends Plugin implements Listener {
             }
             if (!hasConsent(p)) {
                 askConsent(p, () -> showMenu(openSession(p)));
+                return;
+            }
+            if (needsApproval(p)) {
+                showMp3Approve(openSession(p), () -> showMenu(openSession(p)));
                 return;
             }
             showMenu(openSession(p));
@@ -437,6 +478,8 @@ public class MusicPlugin extends Plugin implements Listener {
                 return;
             }
             if (key == Key.F) {
+                Session ts = sessions.get(p.getDbID());
+                if (ts != null && ts.mode == Mode.RADIO_ADD) return;          // beim Eintippen der Senderadresse kein F-Ersatzweg
                 if (event.isPressed() && keyFallback) {
                     pendingKey.put(p.getDbID(), System.currentTimeMillis());   // kurz warten: kommt das Interaktions-Ereignis, gilt das
                 }
@@ -464,8 +507,24 @@ public class MusicPlugin extends Plugin implements Listener {
         java.util.function.Consumer<PlayerUIElementClickEvent> ev = s.evActions.get(eid);
         if (action == null && ev == null) return;
         synchronized (lock) {
-            if (s.mode == Mode.PLAYER) {                          // Player-Fenster: wer die Anlage bedienen darf (auch Besucher)
+            if (s.mode == Mode.ADMIN || s.mode == Mode.RADIO_ADD || s.mode == Mode.MP3_OK) {   // nur Admins
+                if (!s.player.isAdmin()) {
+                    closeSession(s);
+                    return;
+                }
+            } else if (s.mode == Mode.PLAYER || s.mode == Mode.RADIO) {   // Player-Fenster: wer die Anlage bedienen darf (auch Besucher)
                 if (playerStation(s) == null) {
+                    closeSession(s);
+                    return;
+                }
+            } else if (s.mode == Mode.LIGHT) {                    // Licht: "Fuer mich" darf jeder, die Anlage nur wer sie bedienen darf
+                if (stations.get(s.stationId) == null) {
+                    closeSession(s);
+                    return;
+                }
+            } else if (s.mode == Mode.LINK) {
+                Station ls = stations.get(s.stationId);
+                if (ls == null || !canControl(s.player, ls)) {
                     closeSession(s);
                     return;
                 }
@@ -475,7 +534,7 @@ public class MusicPlugin extends Plugin implements Listener {
                     closeSession(s);
                     return;
                 }
-            } else if (s.mode != Mode.CONSENT && !canUse(s.player)) {   // Bestaetigen duerfen alle
+            } else if (s.mode != Mode.CONSENT && s.mode != Mode.RADIO_ACK && s.mode != Mode.ME && !canUse(s.player)) {   // Bestaetigen duerfen alle
                 closeSession(s);
                 return;
             }
@@ -547,6 +606,15 @@ public class MusicPlugin extends Plugin implements Listener {
             if (st == null) return;
             soundStarted.remove(event.getSoundID());
             String key = st.soundTrack.get(id);
+            if (Radio.isRadio(key)) {                              // Stream beim Spieler abgebrochen / nicht erreichbar
+                stopSound(st, id);
+                st.radioRetry.put(id, System.currentTimeMillis() + 10000);   // in 10 s erneut versuchen
+                if (event.getReason() == PlayerSoundEndEvent.Reason.Failed && !key.equals(st.failedTrack)) {
+                    st.failedTrack = key;
+                    log("Anlage #" + st.id + ": Internetradio konnte bei " + event.getPlayer().getName() + " nicht abgespielt werden.");
+                }
+                return;
+            }
             Library.Track t = lib.tracks.get(key);
             if (t == null || !st.playing || !key.equals(st.trackKey)) return;
             long now = System.currentTimeMillis();
@@ -583,6 +651,9 @@ public class MusicPlugin extends Plugin implements Listener {
             if (s != null) closeSession(s);
             menus.remove(id);
             musicOff.remove(id);
+            swNotified.remove(id);
+            radioAsked.remove(id);
+            heldAsked.remove(id);
             guards.remove(id);
             pendingKey.remove(id);
             lastInteractEvent.remove(id);
@@ -653,6 +724,7 @@ public class MusicPlugin extends Plugin implements Listener {
     }
 
     private String modelLabel(Player p, String model) {
+        if (model.startsWith("Strahler")) return isEnglish(p) ? "Spotlight" : "Strahler";      // Bauformen Boden, Wand, Decke: ein Geraet
         if (!isEnglish(p)) return model;
         switch (model) {
             case "Stereoanlage": return "Stereo system";
@@ -666,6 +738,8 @@ public class MusicPlugin extends Plugin implements Listener {
             case "Lautsprecher": return "Speaker";
             case "Trichterlautsprecher": return "Horn speaker";
             case "Spieluhr": return "Music box";
+            case "Discokugel": return "Disco ball";
+            case "Leuchtkugel": return "Glow ball";
             case "Orgel": return "Organ";
             case "Orgel Holz": return "Organ (wood)";
             default: return model;
@@ -679,6 +753,8 @@ public class MusicPlugin extends Plugin implements Listener {
             long now = System.currentTimeMillis();
             Player[] players = Server.getAllPlayers();
             Set<Integer> hearing = new HashSet<>();
+            autoLinkSpots();
+            pollRadioTitles(now);
             for (Station st : new ArrayList<>(stations.values())) {
                 try {
                     tickStation(st, players, now, hearing);
@@ -705,12 +781,11 @@ public class MusicPlugin extends Plugin implements Listener {
                 }
             }
             for (Session x : new ArrayList<>(sessions.values())) {
-                if (x.mode == Mode.PLAYER) {
-                    try {
-                        updatePlayer(x);
-                    } catch (Throwable t) {
-                        log("Player-Fenster: " + t);
-                    }
+                try {
+                    if (x.mode == Mode.PLAYER) updatePlayer(x);
+                    else updateMini(x);
+                } catch (Throwable t) {
+                    log("Player-Fenster: " + t);
                 }
             }
             if (now - lastHousekeeping > 60_000L) {
@@ -767,7 +842,7 @@ public class MusicPlugin extends Plugin implements Listener {
                 Player p = byId.get(id);
                 try {
                     ModelRuntime.Parts pr = models.build(st, def);
-                    for (GameObject go : pr.all()) p.addGameObject(go);
+                    for (GameObject go : pr.roots()) p.addGameObject(go);
                     remember(st, pr);
                     st.parts.put(id, pr);
                     st.viewers.add(id);
@@ -807,9 +882,35 @@ public class MusicPlugin extends Plugin implements Listener {
         st.animNear.addAll(wantAnim);
         st.animNear.retainAll(st.viewers);
 
+        // Gekoppelte Discokugel: kein eigener Ton, uebernimmt Titel und Zustand der anderen Anlage
+        if (st.linkedTo >= 0) {
+            Station src = stations.get(st.linkedTo);
+            if (src == null || src == st) {
+                log("Anlage #" + st.id + ": gekoppelte Anlage #" + st.linkedTo + " gibt es nicht mehr - Kopplung geloest.");
+                st.linkedTo = -1;
+                st.playing = false;
+                st.runningSince = -1;
+                saveStation(st);
+            } else {
+                stopAllSounds(st);
+                st.listeners.clear();
+                st.listeners.addAll(wantAnim);       // kein eigener Ton; "Zuhoerer" = wer nah genug ist (Drehung, Animationen)
+                st.playing = src.playing;
+                st.trackKey = src.trackKey;
+                st.holdUntil = src.holdUntil;
+                st.gapUntil = src.gapUntil;
+                st.elapsedMs = src.position(now);
+                st.runningSince = -1;
+                return;
+            }
+        }
         // Zeitachse: laeuft nur, wenn jemand zuhoert
         st.listeners.clear();
         st.listeners.addAll(wantKeep);       // Sound laeuft (ausserhalb des Radius unhoerbar) weiter, solange man nicht weit weg ist
+        Station sw = serverWide();
+        if (sw == st) {                      // serverweit: alle Spieler auf dem Server hoeren zu (ohne Entfernung)
+            for (Player p : players) st.listeners.add(p.getDbID());
+        }
         boolean hold = st.playing && (now < st.holdUntil || now < st.gapUntil);   // Plattenwechsel bzw. Pause zwischen Titeln
         if (st.playing) {
             Library.Track t = currentTrack(st);
@@ -821,7 +922,7 @@ public class MusicPlugin extends Plugin implements Listener {
                 } else if (st.runningSince < 0) {
                     st.runningSince = now;
                 }
-                if (st.position(now) >= t.durationMs - 150) {
+                if (t.url == null && st.position(now) >= t.durationMs - 150) {
                     // Der Ton beim Spieler hinkt der Uhr hinterher (Laden/Puffern). Nicht abschneiden, sondern
                     // ausblenden; der naechste Titel startet erst danach.
                     fadeOutSounds(st, now);
@@ -835,15 +936,29 @@ public class MusicPlugin extends Plugin implements Listener {
         // dann darf das naechste Lied noch nicht anlaufen (sonst kurz an, wieder aus, dann erst richtig).
         hold = st.playing && (now < st.holdUntil || now < st.gapUntil);
         Library.Track t = st.playing && !hold ? currentTrack(st) : null;
+        if (t != null && t.url == null && !mp3Approved()) t = null;          // MP3: erst nach der Freigabe durch den Admin
+        if (sw != null && sw != st) t = null;                                // serverweites Radio: alle anderen Anlagen verstummen
         for (Integer id : new ArrayList<>(st.sounds.keySet())) {
-            if (t == null || !st.listeners.contains(id) || !t.key.equals(st.soundTrack.get(id))) {
+            Player sp = byId.get(id);
+            if (t == null || !st.listeners.contains(id) || !t.key.equals(st.soundTrack.get(id))
+                    || (t.url != null && sp != null && radioOff.contains(sp.getUID()))) {
                 stopSound(st, id);
             }
         }
         if (t != null) {
             for (Integer id : st.listeners) {
                 Player p = byId.get(id);
-                if (p != null && !st.sounds.containsKey(id)) startSound(st, p, t, now);
+                if (p == null || st.sounds.containsKey(id)) continue;
+                if (t.url != null) {
+                    if (radioOff.contains(p.getUID())) continue;               // Radio fuer sich abgeschaltet
+                    Long ra = st.radioRetry.get(id);
+                    if (ra != null && now < ra) continue;                     // Stream abgebrochen: kurz warten
+                    if (!radioSeen.contains(p.getUID())) {                    // erst nach dem bestaetigten Hinweis (IP-Adresse)
+                        askRadio(p, t);
+                        continue;
+                    }
+                }
+                startSound(st, p, t, now);
             }
             lib.touch(t.key);
         }
@@ -862,7 +977,7 @@ public class MusicPlugin extends Plugin implements Listener {
     }
 
     private void removeObjects(Player p, ModelRuntime.Parts pr) {
-        for (GameObject go : pr.all()) {
+        for (GameObject go : pr.roots()) {
             try {
                 p.removeGameObject(go);
             } catch (Throwable e) {
@@ -895,6 +1010,11 @@ public class MusicPlugin extends Plugin implements Listener {
     }
 
     private Library.Track currentTrack(Station st) {
+        if (Radio.isRadio(st.trackKey)) {
+            Radio.Sender rs = radios.byKey(st.trackKey);
+            if (rs != null) return radios.track(rs);
+            st.trackKey = "";                         // Sender wurde entfernt: zurueck zur Musik
+        }
         List<Library.Track> l = tracksOf(st);
         Library.Track cur = lib.tracks.get(st.trackKey);
         if (cur != null) return cur;                 // laeuft weiter, auch wenn er nicht (mehr) in der Playlist steht
@@ -910,10 +1030,11 @@ public class MusicPlugin extends Plugin implements Listener {
         try {
             SoundAsset a = lib.asset(isHorn(st) ? lib.hornOf(t) : t);    // Trichter: blecherne Kopie, wenn vorhanden
             Vector3f pos = ModelRuntime.world(st, def.data.centre());
-            Sound s = p.playSound(a, false, st.volume, 1f, fullUntil(st), fadeEnd(st), pos);
+            Sound s = st.id == serverWideId ? p.playSound(a, false, st.volume, 1f, (Vector3f) null)   // serverweit: ueberall hoerbar
+                    : p.playSound(a, false, st.volume, 1f, fullUntil(st), fadeEnd(st), pos);
             if (s == null) return;
             long ms = st.position(now);
-            if (ms > 500) {
+            if (t.url == null && ms > 500) {
                 // Einstieg mitten im Titel: Position gleich setzen (gilt ab Spiel 0.9.4.5 schon vor dem Laden);
                 // die Startmeldung des Clients korrigiert danach die Ladezeit. Ersatzweg fuer aeltere Clients:
                 try {
@@ -941,7 +1062,7 @@ public class MusicPlugin extends Plugin implements Listener {
     /** An eine Stelle im Titel springen (Klick auf den Fortschrittsbalken). */
     private void seek(Station st, long ms) {
         Library.Track t = currentTrack(st);
-        if (t == null) return;
+        if (t == null || t.url != null) return;                    // Radio: live, kein Springen
         long now = System.currentTimeMillis();
         if (now < st.holdUntil) return;                            // Jukebox wechselt gerade die Platte
         ms = Math.max(0, Math.min(ms, t.durationMs - 1500));
@@ -1063,6 +1184,13 @@ public class MusicPlugin extends Plugin implements Listener {
     /** Naechster (dir = 1) oder vorheriger (dir = -1) Titel. auto = Titel ist zu Ende gelaufen. */
     private void advance(Station st, int dir, boolean auto) {
         if (!auto) stopFading(st);
+        if (Radio.isRadio(st.trackKey)) {                          // Internetradio: Zurueck/Weiter = vorheriger/naechster Sender
+            List<Radio.Sender> rl = radios.list();
+            if (rl.isEmpty() || auto) return;
+            int ri = rl.indexOf(radios.byKey(st.trackKey));
+            selectTrack(st, radios.track(rl.get(Math.floorMod(ri + dir, rl.size()))));
+            return;
+        }
         List<Library.Track> l = tracksOf(st);
         if (l.isEmpty()) {
             stop(st);
@@ -1599,6 +1727,19 @@ public class MusicPlugin extends Plugin implements Listener {
                 continue;
             }
             if ("steady".equals(a.type)) {          // leuchtet gleichmaessig, solange die Anlage spielt
+                if (a.colors.length > 0 && a.colors[0] != null && a.colors[0].length >= 3) {   // Leuchtpunkte (Leuchtkugel)
+                    if (st.glowSync && st.playing) continue;                     // Farbe folgt den Lichtern: glowFollow
+                    float v = st.playing ? a.max : a.min;
+                    float[] c = glowRGB(st, a, def);
+                    String key = Math.round(c[0] * 255) + "," + Math.round(c[1] * 255) + "," + Math.round(c[2] * 255) + "@" + v;
+                    if (!key.equals(st.glowKeys.get(a.material))) {
+                        m.setColor(c[0] * v, c[1] * v, c[2] * v, 1f);
+                        m.applyChanges();
+                        st.glowKeys.put(a.material, key);
+                        st.matVal.put(a.material, v);
+                    }
+                    continue;
+                }
                 setLevel(st, a.material, m, st.playing ? a.max : a.min);
                 continue;
             }
@@ -1660,10 +1801,306 @@ public class MusicPlugin extends Plugin implements Listener {
 
     static final float OFF_LEVEL = 0.35f;
 
+    // ------------------------------------------------------------------ Discokugel: Takt und Lichtshow
+
+    private final Map<String, Beat> beats = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Set<String> beatPending = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private final java.util.concurrent.ExecutorService beatExec = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+        Thread th = new Thread(r, "Musik-Taktanalyse");
+        th.setDaemon(true);
+        th.setPriority(Thread.MIN_PRIORITY);
+        return th;
+    });
+    /** Persoenliche Lichteinstellung je Spieler (UID): {Lichtstaerke 0-100, Blitzeffekte aus 0/1}. */
+    private final Map<String, int[]> lightPrefs = new HashMap<>();
+    /** Farbfolge fuer die mittlere Qualitaet (ein Licht wechselt die Farbe). */
+    private static final float[][] DISCO_PALETTE = { { 1f, 0.1f, 0.1f }, { 0.1f, 1f, 0.15f }, { 0.2f, 0.35f, 1f },
+            { 1f, 0.85f, 0.1f }, { 0.1f, 0.9f, 1f }, { 1f, 0.15f, 0.9f } };
+
+    private File beatFile(Library.Track t) {
+        String ck = t.key + "|" + t.file.length() + "|" + t.file.lastModified();
+        return new File(new File(getPath(), "takt"), Integer.toHexString(ck.hashCode()) + "_" + t.file.getName().replaceAll("[^A-Za-z0-9._-]", "_") + ".txt");
+    }
+
+    /** Takt eines Titels (aus dem Speicher; sonst im Hintergrund analysieren und vorerst null). */
+    Beat beatOf(Library.Track t) {
+        if (t == null || t.file == null) return null;
+        String ck = t.key + "|" + t.file.length() + "|" + t.file.lastModified();
+        Beat b = beats.get(ck);
+        if (b != null) return b;
+        if (!beatPending.add(ck)) return null;
+        final File src = t.file, dst = beatFile(t);
+        beatExec.submit(() -> {
+            try {
+                Beat nb = Beat.load(dst);
+                if (nb == null) {
+                    nb = Beat.analyze(src);
+                    nb.save(dst);
+                    log("Takt von \"" + src.getName() + "\": " + Math.round(nb.bpm) + " BPM" + (nb.clear() ? "" : " (kein klarer Takt)"));
+                }
+                beats.put(ck, nb);
+            } catch (Throwable e) {
+                log("Takt von \"" + src.getName() + "\" nicht lesbar: " + e.getMessage());
+            } finally {
+                beatPending.remove(ck);
+            }
+        });
+        return null;
+    }
+
+    int[] lightPref(Player p) {
+        int[] v = lightPrefs.get(p.getUID());
+        return v != null ? v : new int[] { 100, 0 };
+    }
+
+    private File lightPrefsFile() {
+        return new File(getPath(), "licht_spieler.properties");
+    }
+
+    private void loadLightPrefs() {
+        File f = lightPrefsFile();
+        if (!f.isFile()) return;
+        Properties p;
+        try {
+            p = read(f);
+        } catch (IOException e) {
+            log("licht_spieler.properties nicht lesbar: " + e);
+            return;
+        }
+        for (String k : p.stringPropertyNames()) {
+            try {
+                String[] a = p.getProperty(k).split(",");
+                lightPrefs.put(k, new int[] { clampI(Integer.parseInt(a[0].trim()), 0, 100), a.length > 1 && "1".equals(a[1].trim()) ? 1 : 0 });
+            } catch (Exception e) {
+                // ignorieren
+            }
+        }
+    }
+
+    void saveLightPrefs() {
+        Properties p = new Properties();
+        for (Map.Entry<String, int[]> e : lightPrefs.entrySet()) p.setProperty(e.getKey(), e.getValue()[0] + "," + e.getValue()[1]);
+        store(p, lightPrefsFile(), "Persoenliche Lichteinstellungen (Lichtstaerke 0-100, Blitzeffekte aus 0/1) je Spieler-UID");
+    }
+
+    /** Woher kommen Titel und Takt? Gekoppelt: von der anderen Anlage, sonst von der Kugel selbst. */
+    Station discoSource(Station st) {
+        if (st.linkedTo < 0) return st;
+        Station src = stations.get(st.linkedTo);
+        return src != null ? src : st;
+    }
+
+    /** Lichtshow aller Discokugeln (alle 30 ms): Lichtwechsel auf dem Schlag, Helligkeit nach Lautstaerke. */
+    private void discoTick() {
+        synchronized (lock) {
+            long now = System.currentTimeMillis();
+            for (Station st : stations.values()) {
+                if (st.parts.isEmpty()) continue;
+                ModelRuntime.Def def = models.def(st.model);
+                if (def == null || !(def.data.disco || def.data.spotlight)) continue;
+                try {
+                    discoStation(st, def, now);
+                } catch (Throwable e) {
+                    if (!st.addErrorLogged) {
+                        st.addErrorLogged = true;
+                        log("Discokugel #" + st.id + ": " + e);
+                    }
+                }
+            }
+        }
+    }
+
+    private void discoStation(Station st, ModelRuntime.Def def, long now) {
+        Station src = discoSource(st);
+        boolean on = src.playing && now >= src.holdUntil && now >= src.gapUntil;
+        Library.Track t = on ? currentTrack(src) : null;
+        if (t == null) on = false;
+        Beat b = on ? beatOf(t) : null;
+        long pos = on ? src.position(now) : 0;
+        glowFollow(st, def, on, b, pos, now);
+        int gk = 0, gn = 1;                                                    // Strahler: Platz in der Gruppe (Lauflicht, Farben)
+        if (def.data.spotlight) {
+            List<Station> g = spotGroup(src);
+            gn = Math.max(1, g.size());
+            gk = Math.max(0, g.indexOf(st));
+        }
+        for (Map.Entry<Integer, ModelRuntime.Parts> e : st.parts.entrySet()) {
+            ModelRuntime.Parts pr = e.getValue();
+            int nl = pr.lights.size();
+            if (nl == 0) continue;
+            Player p = Server.getPlayerByDbID(e.getKey());
+            if (p == null) continue;
+            int[] pref = lightPref(p);
+            if (def.data.spotlight) spotSwing(st, def, pr, p, pref, on, b, pos, now, gk);
+            int myLevel = canControl(p, st) ? 100 : pref[0];               // wer bedienen darf, stellt die Anlage selbst ein
+            float base = def.data.lamps.get(0).intensity * lightIntensity * st.lightLevel / 100f * myLevel / 100f;
+            if (st.lightQuality == 0) base *= 0.25f;                       // niedrig: nur sanftes Raumlicht (ohne Schatten)
+            if (!on || base <= 0f) {
+                for (int i = 0; i < nl; i++) discoSet(pr, i, 0f);
+                pr.discoBeat = -2;
+                continue;
+            }
+            boolean beatMode = st.lightMode == Station.LIGHT_BEAT || (st.lightMode == Station.LIGHT_AUTO && b != null && b.clear());
+            if (pref[1] == 1 || b == null) beatMode = false;               // Blitzeffekte aus / Takt noch unbekannt
+            int ping = 0;
+            try {
+                ping = Math.max(0, Math.min(400, p.getPing()));
+            } catch (Throwable x) {
+                // ohne Ping
+            }
+            long lead = ping / 2 + (st.lightShift && b != null && b.bpm > 0 ? Math.round(30000 / b.bpm) : 0);
+            float loud = b != null ? b.loudAt(pos + lead) : 0.7f;
+            if (beatMode) {
+                int idx = Math.floorDiv(b.beatIndexAt(pos + lead), Math.max(1, st.lightEvery));   // nur jeder n-te Schlag
+                if (idx == pr.discoBeat) continue;
+                pr.discoBeat = idx;
+                float hi = base * (0.55f + 0.6f * loud), lo = base * 0.08f;
+                if (nl >= 3) {
+                    int act = Math.floorMod(idx, 3);                        // je Schlag leuchtet eine Farbe auf
+                    for (int i = 0; i < nl; i++) discoSet(pr, i, (i == act ? hi * 1.4f : lo) * lampGain(def, i));
+                } else if (def.data.spotlight) {
+                    discoColor(pr, Math.floorMod(st.colorMode == 1 ? idx + gk : idx, DISCO_PALETTE.length));
+                    boolean lit = !st.chase || gn <= 1 || Math.floorMod(idx, gn) == gk;   // Lauflicht: einer nach dem anderen
+                    discoSet(pr, 0, lit ? hi * 1.4f : base * 0.04f);
+                } else {
+                    discoColor(pr, Math.floorMod(idx, DISCO_PALETTE.length));
+                    discoSet(pr, 0, hi * 1.4f);
+                }
+            } else {
+                if (now < pr.discoNext) continue;                           // sanft: 4 Aenderungen je Sekunde
+                pr.discoNext = now + 250;
+                pr.discoBeat = -2;
+                float v = base * (0.35f + 0.65f * loud);
+                if (def.data.spotlight) {
+                    int step = (int) (now / 3000);
+                    discoColor(pr, Math.floorMod(st.colorMode == 1 ? step + gk : step, DISCO_PALETTE.length));
+                    boolean lit = !st.chase || gn <= 1 || pref[1] == 1 || Math.floorMod((int) (now / 1000), gn) == gk;
+                    discoSet(pr, 0, lit ? v : base * 0.04f);
+                    continue;
+                }
+                for (int i = 0; i < nl; i++) discoSet(pr, i, v * lampGain(def, i));
+                if (nl == 1) discoColor(pr, (int) ((now / 3000) % DISCO_PALETTE.length));   // langsames Farbwandern
+            }
+        }
+    }
+
+    /**
+     * Strahler: Kopf hebt und senkt sich im Takt um die eingestellte Neigung. Je Schritt (Einstellung "Wechsel") nur EIN
+     * Auftrag an den Spieler, das Spiel dreht selbst weich bis zum naechsten Schritt. gk = Platz in der Gruppe, dieselbe
+     * Reihenfolge wie beim Lauflicht: gegenlaeufig / Welle bewegen die Strahler dadurch unterschiedlich.
+     * Ohne klaren Takt (Radio, ruhige Titel) oder mit abgeschalteten Blitzeffekten: langsam, alle 2 Sekunden ein Schritt.
+     */
+    private void spotSwing(Station st, ModelRuntime.Def def, ModelRuntime.Parts pr, Player p, int[] pref, boolean on, Beat b,
+            long pos, long now, int gk) {
+        if (!on || st.swingMode == Station.SWING_OFF || !animations) {
+            if (pr.swingStep != Long.MIN_VALUE) {                            // zurueck in die Grundneigung
+                pr.swingStep = Long.MIN_VALUE;
+                models.swing(st, def, pr, 0f, 0.8f);
+            }
+            return;
+        }
+        boolean beat = b != null && pref[1] == 0 && b.beatsMs.length > 1 && (st.lightMode == Station.LIGHT_BEAT || b.clear());
+        long step;
+        float dur;
+        if (beat) {
+            int every = Math.max(1, st.lightEvery);
+            int ping = 0;
+            try {
+                ping = Math.max(0, Math.min(400, p.getPing()));
+            } catch (Throwable x) {
+                // ohne Ping
+            }
+            long at = pos + ping / 2 + (st.lightShift && b.bpm > 0 ? Math.round(30000 / b.bpm) : 0);
+            step = Math.floorDiv(b.beatIndexAt(at), every);
+            if (step == pr.swingStep) return;
+            long next = (step + 1) * every;
+            dur = next >= 0 && next < b.beatsMs.length ? (b.beatsMs[(int) next] - at) / 1000f : every * 60f / Math.max(40f, b.bpm);
+        } else {
+            step = 1_000_000_000L + now / 2000;
+            if (step == pr.swingStep) return;
+            dur = 2f;
+        }
+        pr.swingStep = step;
+        float f;
+        if (st.swingMode == Station.SWING_WAVE) {
+            int k = (int) Math.floorMod(step - gk, 4L);                      // Welle: Mitte - oben - Mitte - unten, je Strahler versetzt
+            f = k == 1 ? 1f : k == 3 ? -1f : 0f;
+        } else {
+            f = Math.floorMod(step + (st.swingMode == Station.SWING_COUNTER ? gk : 0), 2L) == 0 ? 1f : -1f;
+        }
+        models.swing(st, def, pr, f * st.swingDeg, Math.max(0.15f, Math.min(8f, dur * 0.95f)));
+    }
+
+    /** Material-Animation der Leuchtpunkte (Dauerlicht mit fester Farbe), oder null. */
+    static ModelData.MatAnim glowAnim(ModelRuntime.Def def) {
+        if (def == null) return null;
+        for (ModelData.MatAnim a : def.data.matAnims.values())
+            if ("steady".equals(a.type) && a.colors.length > 0 && a.colors[0] != null && a.colors[0].length >= 3) return a;
+        return null;
+    }
+
+    /** Leuchtfarbe der Punkte: vom Spieler gewaehlt oder die Werksfarbe des Modells (0..1). */
+    static float[] glowRGB(Station st, ModelData.MatAnim a, ModelRuntime.Def def) {
+        if (st.glowColor >= 0 && a == glowAnim(def) && !def.data.spotlight)
+            return new float[] { ((st.glowColor >> 16) & 255) / 255f, ((st.glowColor >> 8) & 255) / 255f, (st.glowColor & 255) / 255f };
+        return a.colors[0];
+    }
+
+    /**
+     * Leuchtpunkte mit "Farbwechsel mit den Lichtern": nehmen die Farbe des gerade aufleuchtenden Lichts an.
+     * Ein Material je Anlage. Jede Aenderung ist ein Asset-Update (eine Zeile "REFRESH ASSET" im Log),
+     * darum hoechstens etwa einmal pro Sekunde; im sanften Modus wandert die Farbe alle 3 Sekunden.
+     */
+    private void glowFollow(Station st, ModelRuntime.Def def, boolean on, Beat b, long pos, long now) {
+        if (!st.glowSync || !on || def.data.lamps.isEmpty()) return;
+        ModelData.MatAnim ga = glowAnim(def);
+        MaterialAsset m = ga == null ? null : st.ownMats.get(ga.material);
+        if (m == null) return;
+        boolean beat = b != null && st.lightMode != Station.LIGHT_LOUD && (st.lightMode == Station.LIGHT_BEAT || b.clear());
+        int nl = Math.min(3, def.data.lamps.size());
+        int key;
+        if (beat) {
+            int idx = Math.floorDiv(b.beatIndexAt(pos), Math.max(1, st.lightEvery));   // derselbe Schlag wie bei den Lichtern
+            key = Math.floorMod(idx, nl);
+        } else {
+            key = 100 + (int) Math.floorMod(now / 3000, (long) nl);
+        }
+        if (key == st.sparkBeat || now < st.sparkAt) return;
+        st.sparkBeat = key;
+        st.sparkAt = now + 900;
+        float[] c = def.data.lamps.get(key % 100).color;
+        float mx = Math.max(c[0], Math.max(c[1], c[2]));
+        float k = mx > 0 ? ga.max / mx : 1f;
+        m.setColor(c[0] * k, c[1] * k, c[2] * k, 1f);
+        m.applyChanges();
+        st.glowKeys.clear();                       // danach (Stopp / Wechsel aus) sicher neu senden
+    }
+
+    /** Helligkeit eines Lichts im Verhaeltnis zum ersten (z. B. Blau etwas staerker). */
+    private static float lampGain(ModelRuntime.Def def, int i) {
+        float b0 = def.data.lamps.get(0).intensity;
+        return i < def.data.lamps.size() && b0 > 0f ? def.data.lamps.get(i).intensity / b0 : 1f;
+    }
+
+    private static void discoSet(ModelRuntime.Parts pr, int i, float v) {
+        if (i >= pr.lights.size() || i >= 3) return;
+        float old = pr.discoSent[i];
+        if (old >= 0 && Math.abs(old - v) <= Math.max(1f, old * 0.04f)) return;
+        pr.discoSent[i] = v;
+        pr.lights.get(i).setIntensity(v);
+    }
+
+    private static void discoColor(ModelRuntime.Parts pr, int c) {
+        if (pr.discoColor == c || pr.lights.isEmpty()) return;
+        pr.discoColor = c;
+        float[] col = DISCO_PALETTE[c];
+        pr.lights.get(0).setColor(col[0], col[1], col[2], 1f);
+    }
+
     /** Innenbeleuchtung an, solange die Anlage spielt (nur bei Aenderung senden). */
     private void updateLights(Station st) {
         ModelRuntime.Def def = models.def(st.model);
-        if (def == null || def.data.lamps.isEmpty()) return;
+        if (def == null || def.data.lamps.isEmpty() || def.data.disco) return;   // Discokugel: steuert discoTick
         for (ModelRuntime.Parts pr : st.parts.values()) {
             if (pr.lightsOn == st.playing) continue;
             for (int i = 0; i < pr.lights.size() && i < def.data.lamps.size(); i++) {
@@ -1988,6 +2425,17 @@ public class MusicPlugin extends Plugin implements Listener {
             st.antennaUntil = System.currentTimeMillis() + 8_000L;     // ohne Musik nach 8 s wieder einfahren
             setAntenna(st, def, true);
         }
+        if (!canControl(p, st) && def != null && def.data.disco) {     // Discokugel: Besucher stellen ihr eigenes Licht ein
+            Session open = sessions.get(p.getDbID());
+            if (open != null && open.mode == Mode.ME && open.stationId == st.id) {
+                closeSession(open);
+                return;
+            }
+            Session ls = openSession(p);
+            ls.stationId = st.id;
+            showMe(ls);
+            return;
+        }
         if (!canControl(p, st)) {
             Library.Track t = st.playing ? currentTrack(st) : null;
             p.showStatusMessage(L(p, "Diese Anlage gehört " + st.ownerName + " und ist nicht freigegeben.",
@@ -1997,6 +2445,12 @@ public class MusicPlugin extends Plugin implements Listener {
         }
         if (!hasConsent(p)) {
             askConsent(p, () -> openPlayer(p, st));
+            return;
+        }
+        if (needsApproval(p)) {                                        // Admin: Musik freigeben (einmalig, danach nur neue Titel)
+            Session as = openSession(p);
+            as.stationId = st.id;
+            showMp3Approve(as, () -> openPlayer(p, st));
             return;
         }
         Session open = sessions.get(p.getDbID());
@@ -2010,8 +2464,33 @@ public class MusicPlugin extends Plugin implements Listener {
     // ------------------------------------------------------------------ Bestaetigung (Verantwortung fuer die Musik)
 
     private final java.util.Properties consent = new java.util.Properties();
-    /** Bestaetigung beim ersten Verwenden ist immer Pflicht (bewusst keine Einstellung). */
-    private final boolean requireConsent = true;
+    /** Spieler muessen beim ersten Verwenden selbst bestaetigen (settings.properties: playerConsent, ab Werk aus). */
+    private boolean playerConsent = false;
+    /** Schluessel der einmaligen Admin-Freigabe der MP3-Musik in zustimmungen.properties. */
+    static final String MP3_KEY = "admin.mp3";
+
+    // Internetradio
+    private Radio radios;
+    /** Anlage, die gerade serverweit spielt (-1 = keine). Alle anderen Anlagen verstummen solange. */
+    private int serverWideId = -1;
+    /** Spieler (UID), die Internetradio fuer sich abgeschaltet haben (/music aus). */
+    private final Set<String> radioOff = new HashSet<>();
+    /** Spieler (UID), die den Hinweis zur IP-Adresse schon bekommen haben. */
+    private final Set<String> radioSeen = new HashSet<>();
+    /** Spieler (DB-ID), die in dieser Sitzung den Hinweis zum serverweiten Radio bekommen haben. */
+    private final Set<Integer> swNotified = new HashSet<>();
+    /** Spieler (DB-ID), die den Radio-Hinweis in dieser Sitzung weggeklickt haben (nicht erneut fragen). */
+    private final Set<Integer> radioAsked = new HashSet<>();
+    /** Zuletzt geoeffnetes Player-Fenster je Spieler (DB-ID -> Anlage), fuer "Zum Player". */
+    private final Map<Integer, Integer> lastPlayer = new HashMap<>();
+    /** Internetradio: laufender Titel ("Interpret - Titel") aus den Stream-Metadaten, je Sender abgefragt. */
+    private final java.util.concurrent.ExecutorService metaExec = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+        Thread th = new Thread(r, "Musik-Radiotitel");
+        th.setDaemon(true);
+        return th;
+    });
+    private final Set<String> metaPending = new HashSet<>();
+    private final Map<String, Long> metaNext = new HashMap<>();
 
     private File consentFile() {
         return new File(getPath(), "zustimmungen.properties");
@@ -2037,7 +2516,49 @@ public class MusicPlugin extends Plugin implements Listener {
     }
 
     boolean hasConsent(Player p) {
-        return !requireConsent || consent.containsKey(p.getUID());
+        return !playerConsent || consent.containsKey(p.getUID());
+    }
+
+    /** MP3-Musik vom Admin einmalig freigegeben (serverweit). Bis dahin bleibt sie aus. */
+    boolean mp3Approved() {
+        return consent.getProperty(MP3_KEY) != null;
+    }
+
+    // ---- Gepruefte Titel: nach der ersten Freigabe muss der Admin nur noch NEUE Titel bestaetigen
+
+    /** Dateiname|Groesse -> "Datum|Admin" der geprueften Titel (musik_geprueft.properties). */
+    private final Properties knownInfo = new Properties();
+    /** Admins (DB-ID), die in dieser Sitzung schon nach neuen Titeln gefragt wurden. */
+    private final Set<Integer> heldAsked = new HashSet<>();
+
+    private File knownFile() {
+        return new File(getPath(), "musik_geprueft.properties");
+    }
+
+    private void loadKnown() {
+        if (!mp3Approved() || !knownFile().isFile()) return;
+        try {
+            knownInfo.putAll(read(knownFile()));
+            lib.known = new HashSet<>(knownInfo.stringPropertyNames());
+        } catch (Exception e) {
+            log("musik_geprueft.properties nicht lesbar: " + e);
+        }
+    }
+
+    private void markKnown(List<Library.Track> l, String by) {
+        if (lib.known == null) lib.known = new HashSet<>();
+        for (Library.Track t : l) {
+            lib.known.add(Library.idOf(t.file));
+            knownInfo.setProperty(Library.idOf(t.file), by);
+        }
+        store(knownInfo, knownFile(), "Musik: vom Admin gepruefte Titel (Dateiname|Groesse = Datum|Name). Neue Titel bleiben bis zur Freigabe aus.");
+    }
+
+    /** Admin: Fenster zur Freigabe zeigen? Erstmals immer, bei neuen Titeln einmal pro Sitzung. */
+    private boolean needsApproval(Player p) {
+        if (!p.isAdmin()) return false;
+        if (!mp3Approved()) return !lib.tracks.isEmpty();
+        return !lib.held.isEmpty() && heldAsked.add(p.getDbID());
     }
 
     /** Bestaetigungsfenster zeigen; nach "Ich bestaetige" wird then ausgefuehrt. */
@@ -2050,7 +2571,7 @@ public class MusicPlugin extends Plugin implements Listener {
     private void showConsent(Session s) {
         s.mode = Mode.CONSENT;
         float w = 600, h = 430;
-        frame(s, L(s, "Musik-Plugin – bitte einmalig bestätigen", "Music plugin – please confirm once"), w, null, () -> declineConsent(s));
+        frame(s, L(s, "Musik-Plugin – bitte einmalig bestätigen", "Music plugin – please confirm once"), w, () -> declineConsent(s));
         String[] de = {
             "Dieses Plugin ist nur ein Abspieler und enthält keine Musik.",
             "Für die abgespielte Musik ist allein verantwortlich, wer sie bereitstellt",
@@ -2108,18 +2629,24 @@ public class MusicPlugin extends Plugin implements Listener {
 
     // ------------------------------------------------------------------ Player-Fenster (F auf eine Anlage)
 
-    private static final float PW = 920, PH = 624;
-    private static final float BAR_X = 96, BAR_Y = 444, BAR_W = PW - 192;
+    /** Fenster: links das feste Menue (NAV breit), rechts der Inhalt (CW breit). Rueckfragen: kleineres Fenster ohne Menue. */
+    private static final float PW = 1120, PH = 680, NAV = 212, CW = PW - NAV;
+    private static final float DW = 920, DH = 624;
+    private static final float BOX_Y = 410, BAR_X = 96, BAR_Y = BOX_Y + 102, BAR_W = CW - 192;
 
     /** Verweise auf die Elemente des Player-Fensters (fuer kleine Aktualisierungen ohne Neuaufbau). */
     private static final class PlayerView {
-        String builtPlaylist, builtLang;
+        String builtPlaylist, builtLang, builtKey;
+        boolean builtRadio;
         List<Library.Track> listRef;
         boolean builtManage;
         UILabel header, title, artist, counter, status, bar, fill, knob, time, total, prev, play, stop, next, volFill, volText;
         UILabel[] modeBtns;
         final Map<String, UILabel[]> rows = new HashMap<>();     // Titel -> {Zeile, Nummer, Titel, Interpret, Laenge}
         String hlKey;
+        UILabel trackBox;                                        // Behaelter der Titelliste
+        final List<Integer> trackActions = new ArrayList<>();    // Klickziele darin
+        final Map<String, UILabel> plBtns = new HashMap<>();     // Playlist -> Knopf
         final Map<UILabel, String> shown = new IdentityHashMap<>();
         int fillPx = -1, volPx = -1, modeShown = -1;
         Boolean playShown;
@@ -2128,12 +2655,20 @@ public class MusicPlugin extends Plugin implements Listener {
     private void openPlayer(Player p, Station st) {
         Session s = openSession(p);
         s.stationId = st.id;
+        Station src = playerStation(s);
+        s.radioView = src != null && Radio.isRadio(src.trackKey);          // zeigt, was die Anlage gerade spielt
         showPlayer(s);
     }
 
+    /**
+     * Anlage, die das Player-Fenster bedient. Gekoppelte Discokugel: die Anlage, an die sie gekoppelt ist
+     * (Knoepfe steuern dann diese) - aber nur, wenn man beide bedienen darf.
+     */
     private Station playerStation(Session s) {
         Station st = stations.get(s.stationId);
-        return st != null && canControl(s.player, st) ? st : null;
+        if (st == null || !canControl(s.player, st)) return null;
+        Station src = discoSource(st);
+        return src == st || canControl(s.player, src) ? src : null;
     }
 
     private void showPlayer(Session s) {
@@ -2150,111 +2685,65 @@ public class MusicPlugin extends Plugin implements Listener {
         v.builtPlaylist = st.playlist;
         v.listRef = tracksOf(st);
         v.builtLang = isEnglish(p) ? "en" : "de";
-        boolean manage = isOwnerOrAdmin(p, st);
+        Station self = stations.get(s.stationId);                 // die angeschaute Anlage (bei Kopplung die Kugel)
+        boolean manage = isOwnerOrAdmin(p, self);
         v.builtManage = manage;
-        swapPanel(s, newPanel(PW, PH));
-        // Kopfzeile
-        UILabel head = text(s, "<color=#D9BF8C><size=20><b>" + esc(modelLabel(p, st.model)) + "</b></size></color>   <color=#A0A5AF>·  "
-                + esc(L(p, "Besitzer: ", "Owner: ") + st.ownerName) + "  ·  " + L(p, "Radius ", "Radius ") + Math.round(st.radius) + " m</color>",
-                18, 10, 560, 32, 13);
-        head.setRichTextEnabled(true);
-        if (manage) {
-            button(s, "⚙  " + L(p, "Verwaltung der Anlage", "Station management"), PW - 330, 12, 250, 30, () -> showManage(s));
+        v.builtRadio = s.radioView;
+        lastPlayer.put(p.getDbID(), s.stationId);
+        v.builtKey = st.trackKey;
+        shell(s, s.radioView ? L(p, "Internetradio", "Internet radio") : L(p, "Musik (MP3)", "Music (MP3)"), s.radioView ? "radio" : "mp3", null);
+        s.oy = 0;
+        if (self != st) {
+            UILabel sub = text(s, L(p, "Gekoppelt: Die Knöpfe steuern ", "Linked: the buttons control ") + modelLabel(p, st.model)
+                    + " (" + Math.round(dist(self, st)) + " m)", CW - 560, 12, 480, 30, 12);
+            sub.setTextAlign(TextAnchor.MiddleRight);
+            sub.setFontColor(0.63f, 0.65f, 0.69f, 1f);
         }
-        UILabel x = button(s, "X", PW - 60, 12, 42, 30, () -> closeSession(s));
-        danger(x);
-        UILabel line = text(s, "", 14, 50, PW - 28, 1, 1);
-        line.setBackgroundColor(0.24f, 0.25f, 0.28f, 1f);
 
-        // Playlists
-        UILabel ph = text(s, "PLAYLISTS", 18, 58, 190, 22, 12);
-        ph.setFontColor(0.85f, 0.75f, 0.55f, 1f);
-        List<String> names = new ArrayList<>();
-        names.add("");
-        names.addAll(lib.playlists.keySet());
-        String cur = lib.playlists.containsKey(st.playlist) ? st.playlist : "";
-        List<RowMaker> pl = new ArrayList<>();
-        for (String n : names) {
-            int cnt = lib.playlist(n).size();
-            String label = n.isEmpty() ? L(p, "Alle Titel", "All tracks") : n;
-            pl.add((parent, rx, ry, w) -> {
-                UILabel b = button(s, parent, "", rx, ry, w - 4, 30, () -> choosePlaylist(st, n));
-                UILabel t1 = child(s, b, shorten(label, 20), 10, 0, w - 60, 30, 13);
-                UILabel t2 = child(s, b, String.valueOf(cnt), w - 54, 0, 40, 30, 12);
-                t2.setTextAlign(TextAnchor.MiddleRight);
-                s.actions.put(t1.getID(), s.actions.get(b.getID()));
-                s.actions.put(t2.getID(), s.actions.get(b.getID()));
-                highlight(b, n.equals(cur));
-            });
+        if (s.radioView) {
+            buildRadioList(s, st);
+        } else {
+            // Playlists
+            UILabel ph = text(s, "PLAYLISTS", 18, 58, 190, 22, 12);
+            ph.setFontColor(0.85f, 0.75f, 0.55f, 1f);
+            List<String> names = new ArrayList<>();
+            names.add("");
+            names.addAll(lib.playlists.keySet());
+            String cur = lib.playlists.containsKey(st.playlist) ? st.playlist : "";
+            List<RowMaker> pl = new ArrayList<>();
+            for (String n : names) {
+                int cnt = lib.playlist(n).size();
+                String label = n.isEmpty() ? L(p, "Alle Titel", "All tracks") : n;
+                pl.add((parent, rx, ry, w) -> {
+                    UILabel b = button(s, parent, "", rx, ry, w - 4, 30, () -> choosePlaylist(st, n));
+                    UILabel t1 = child(s, b, shorten(label, 20), 10, 0, w - 60, 30, 13);
+                    UILabel t2 = child(s, b, String.valueOf(cnt), w - 54, 0, 40, 30, 12);
+                    t2.setTextAlign(TextAnchor.MiddleRight);
+                    s.actions.put(t1.getID(), s.actions.get(b.getID()));
+                    s.actions.put(t2.getID(), s.actions.get(b.getID()));
+                    v.plBtns.put(n, b);
+                    highlight(b, n.equals(cur));
+                });
+            }
+            listBox(s, "pl", pl, 16, 84, 196, 270, 36);
+            button(s, L(p, "Musik neu einlesen", "Rescan music"), 16, 366, 192, 32, () -> rescanFrom(s, () -> showPlayer(s)));
+            buildTracks(s, st, v);
         }
-        listBox(s, "pl", pl, 16, 84, 196, 204, 36);
-        button(s, L(p, "Musik neu einlesen", "Rescan music"), 16, 296, 192, 28, () -> {
-            rescanMusic(p);
-            rebuildPlayers(null);
-        });
-
-        // Titelliste
-        float lx = 222, lw = PW - 222 - 16;
-        UILabel area = text(s, "", lx, 58, lw, 272, 1);
-        area.setBackgroundColor(0.055f, 0.063f, 0.086f, 1f);
-        area.setBorder(1);
-        area.setBorderColor(0.24f, 0.25f, 0.28f, 1f);
-        List<Library.Track> l = v.listRef;
-        long total = 0;
-        for (Library.Track t : l) total += t.durationMs;
-        UILabel lh = text(s, "<b>" + esc(shorten(playlistName(p, st), 40)) + "</b>", lx + 12, 62, 420, 26, 15);
-        lh.setRichTextEnabled(true);
-        UILabel lc = text(s, l.size() + L(p, " Titel  ·  ", " tracks  ·  ") + Mp3Info.format(total), lx + lw - 250, 62, 236, 26, 12);
-        lc.setTextAlign(TextAnchor.MiddleRight);
-        lc.setFontColor(0.63f, 0.65f, 0.69f, 1f);
-        List<RowMaker> rows = new ArrayList<>();
-        for (int i = 0; i < l.size(); i++) {
-            Library.Track t = l.get(i);
-            int nr = i + 1;
-            rows.add((parent, rx, ry, w) -> {
-                Runnable act = () -> {
-                    stopFading(st);
-                    selectTrack(st, t);
-                    if (!st.playing) play(st);
-                    syncPlayers(st);
-                };
-                UILabel row = button(s, parent, "", rx, ry, w - 6, 30, act);
-                row.setBackgroundColor(nr % 2 == 1 ? 0.086f : 0.055f, nr % 2 == 1 ? 0.098f : 0.063f, nr % 2 == 1 ? 0.13f : 0.086f, 1f);
-                row.setBorder(0);
-                float tw = w - 6;
-                UILabel c1 = child(s, row, String.valueOf(nr), 4, 0, 30, 30, 12);
-                c1.setTextAlign(TextAnchor.MiddleCenter);
-                UILabel c2 = child(s, row, shorten(t.title, 44), 40, 0, tw * 0.56f - 40, 30, 14);
-                UILabel c3 = child(s, row, shorten(t.artist, 26), tw * 0.58f, 0, tw * 0.30f, 30, 12);
-                UILabel c4 = child(s, row, Mp3Info.format(t.durationMs), tw - 70, 0, 60, 30, 12);
-                c4.setTextAlign(TextAnchor.MiddleRight);
-                for (UILabel c : new UILabel[] { c1, c3, c4 }) c.setFontColor(0.63f, 0.65f, 0.69f, 1f);
-                for (UILabel c : new UILabel[] { c1, c2, c3, c4 }) s.actions.put(c.getID(), s.actions.get(row.getID()));
-                v.rows.put(t.key, new UILabel[] { row, c1, c2, c3, c4 });
-            });
-        }
-        if (l.isEmpty()) {
-            UILabel e = text(s, L(p, "Keine Titel. Der Admin legt MP3s in den Ordner Plugins/Musik/music (Unterordner = Playlists).",
-                    "No tracks. The admin puts MP3s into Plugins/Musik/music (subfolders = playlists)."), lx + 12, 100, lw - 24, 60, 13);
-            e.setTextWrap(true);
-        }
-        listBox(s, "tr", rows, lx + 6, 92, lw - 12, 232, 32);
-
         // Jetzt laeuft
-        float by = 342;
-        UILabel box = text(s, "", 16, by, PW - 32, 236, 1);
+        float by = BOX_Y;
+        UILabel box = text(s, "", 16, by, CW - 32, 236, 1);
         box.setBackgroundColor(0.10f, 0.114f, 0.15f, 1f);
         box.setBorder(1);
         box.setBorderColor(0.24f, 0.25f, 0.28f, 1f);
-        v.header = text(s, "", 30, by + 6, 400, 20, 11);
+        v.header = text(s, "", 30, by + 6, 400, 20, 12);
         v.header.setFontColor(0.85f, 0.75f, 0.55f, 1f);
-        v.counter = text(s, "", PW - 330, by + 6, 300, 20, 12);
+        v.counter = text(s, "", CW - 330, by + 6, 300, 20, 12);
         v.counter.setTextAlign(TextAnchor.MiddleRight);
         v.counter.setFontColor(0.63f, 0.65f, 0.69f, 1f);
-        v.title = text(s, "", 30, by + 24, PW - 260, 36, 24);
-        v.artist = text(s, "", 30, by + 60, PW - 260, 24, 15);
+        v.title = text(s, "", 30, by + 24, CW - 260, 36, 24);
+        v.artist = text(s, "", 30, by + 60, CW - 260, 24, 15);
         v.artist.setFontColor(0.63f, 0.65f, 0.69f, 1f);
-        v.status = text(s, "", PW - 330, by + 60, 300, 24, 13);
+        v.status = text(s, "", CW - 330, by + 60, 300, 24, 13);
         v.status.setTextAlign(TextAnchor.MiddleRight);
         v.status.setFontColor(1f, 0.7f, 0.3f, 1f);
         // Fortschritt: Ton und Balken haengen an derselben Uhr der Anlage (Nachzuegler werden nachgestellt).
@@ -2264,7 +2753,16 @@ public class MusicPlugin extends Plugin implements Listener {
         v.time.setTextAlign(TextAnchor.MiddleRight);
         v.total = text(s, "", BAR_X + BAR_W + 8, BAR_Y - 9, 60, 26, 14);
         v.total.setFontColor(0.63f, 0.65f, 0.69f, 1f);
+        if (s.radioView) {
+            UILabel rh = text(s, L(p, "Live-Stream: der Ton kommt direkt vom Sender zu jedem Zuhörer, der Sender sieht dabei deren IP-Adresse. "
+                    + "Jeder kann Internetradio für sich mit /music aus abschalten (im normalen Chat).",
+                    "Live stream: the sound goes directly from the station to every listener, the station sees their IP address. "
+                    + "Everyone can turn internet radio off with /music off (in the normal chat)."), BAR_X, BAR_Y - 14, BAR_W, 36, 12);
+            rh.setTextWrap(true);
+            rh.setFontColor(0.63f, 0.65f, 0.69f, 1f);
+        }
         v.bar = text(s, "", BAR_X, BAR_Y, BAR_W, 8, 1);
+        v.bar.setVisible(!s.radioView);
         v.bar.setBackgroundColor(0.2f, 0.21f, 0.24f, 1f);
         v.bar.setBorderEdgeRadius(4, false);
         v.fill = text(s, "", BAR_X, BAR_Y, 1, 8, 1);
@@ -2273,12 +2771,16 @@ public class MusicPlugin extends Plugin implements Listener {
         v.knob = text(s, "", BAR_X - 7, BAR_Y - 3, 14, 14, 1);
         v.knob.setBackgroundColor(0.95f, 0.85f, 0.65f, 1f);
         v.knob.setBorderEdgeRadius(7, false);
+        if (s.radioView) {
+            v.fill.setVisible(false);
+            v.knob.setVisible(false);
+        }
         UILabel hit = text(s, "", BAR_X - 6, BAR_Y - 12, BAR_W + 12, 32, 1);      // unsichtbare Klickflaeche ueber dem Balken
         hit.setBackgroundColor(0f, 0f, 0f, 0f);
-        hit.setClickable(true);
+        hit.setClickable(!s.radioView);
         s.evActions.put(hit.getID(), ev -> {
             Library.Track ct = currentTrack(st);
-            if (ct == null) return;
+            if (ct == null || ct.url != null) return;
             float rx = ev.getRelativeMousePositionX();
             if (rx > 1.5f) rx /= 100f;                         // API liefert 0-100 Prozent
             float f = Math.max(0f, Math.min(1f, (rx * (BAR_W + 12) - 6) / BAR_W));
@@ -2299,9 +2801,23 @@ public class MusicPlugin extends Plugin implements Listener {
         });
         v.stop = iconButton(s, "stop", "[]", 148, ty, 46, 38, () -> { stopFading(st); stop(st); syncPlayers(st); });
         v.next = iconButton(s, "next", ">|", 202, ty, 46, 38, () -> { advance(st, 1, false); syncPlayers(st); });
-        int[] order = { Station.MODE_ALL_LOOP, Station.MODE_ONE_LOOP, Station.MODE_SONG_ONCE, Station.MODE_ONCE, Station.MODE_SHUFFLE };
+        int[] order = s.radioView ? new int[0] : new int[] { Station.MODE_ALL_LOOP, Station.MODE_ONE_LOOP, Station.MODE_SONG_ONCE, Station.MODE_ONCE, Station.MODE_SHUFFLE };
         v.modeBtns = new UILabel[Station.MODES];
         float mx = 30, my = ty + 50;
+        if (s.radioView && p.isAdmin()) {
+            Station swS = serverWide();
+            if (swS == st) {
+                UILabel eb = button(s, L(p, "Serverweites Abspielen beenden", "Stop playing server-wide"), 30, my, 300, 32, () -> { endServerWide(); showPlayer(s); });
+                danger(eb);
+            } else {
+                boolean can = st.playing && Radio.isRadio(st.trackKey);
+                button(s, L(p, "Serverweit abspielen …", "Play server-wide …"), 30, my, 300, 32, can ? () -> { s.confirmSw = true; showRadio(s); } : null);
+                if (!can) {
+                    UILabel ch = text(s, L(p, "(erst einen Sender abspielen)", "(play a station first)"), 340, my, 260, 32, 12);
+                    ch.setFontColor(0.63f, 0.65f, 0.69f, 1f);
+                }
+            }
+        }
         for (int m : order) {
             String n = modeName(p, m);
             float w = Math.max(80, n.length() * 8.6f + 26);
@@ -2315,7 +2831,7 @@ public class MusicPlugin extends Plugin implements Listener {
             v.modeBtns[m] = b;
             mx += w + 8;
         }
-        float vx = PW - 230;
+        float vx = CW - 230;
         button(s, "−", vx, ty + 4, 30, 30, () -> {
             st.volume = Math.max(0.1f, Math.round((st.volume - 0.1f) * 10f) / 10f);
             applyVolumeRadius(st);
@@ -2332,11 +2848,87 @@ public class MusicPlugin extends Plugin implements Listener {
             applyVolumeRadius(st);
             syncPlayers(st);
         });
-        v.volText = text(s, "", vx + 20, ty + 26, 136, 16, 10);
+        v.volText = text(s, "", vx + 14, ty + 26, 148, 18, 12);
         v.volText.setTextAlign(TextAnchor.MiddleCenter);
         v.volText.setFontColor(0.63f, 0.65f, 0.69f, 1f);
-        decorate(s, PW, PH);
         updatePlayer(s);
+    }
+
+    /**
+     * Titelliste der gewaehlten Playlist. Liegt in einem eigenen Behaelter: beim Wechsel der Playlist wird nur er ersetzt,
+     * das uebrige Fenster (und die Scrollposition der Playlists) bleibt stehen.
+     */
+    private void buildTracks(Session s, Station st, PlayerView v) {
+        Player p = s.player;
+        float lx = 222, lw = CW - 222 - 16;
+        if (v.trackBox != null) s.panel.removeChild(v.trackBox);
+        for (Integer id : v.trackActions) s.actions.remove(id);
+        v.trackActions.clear();
+        v.rows.clear();
+        v.hlKey = null;
+        v.listRef = tracksOf(st);
+        v.builtPlaylist = st.playlist;
+        String cur = lib.playlists.containsKey(st.playlist) ? st.playlist : "";
+        for (Map.Entry<String, UILabel> e : v.plBtns.entrySet()) highlight(e.getValue(), e.getKey().equals(cur));
+        UILabel box = text(s, "", lx, 58, lw, 340, 1);
+        v.trackBox = box;
+        UILabel panel = s.panel;
+        float ox = s.ox, oy = s.oy;
+        Set<Integer> before = new HashSet<>(s.actions.keySet());
+        s.panel = box;                                                  // ab hier zaehlt die Ecke des Behaelters
+        s.ox = -lx;
+        s.oy = -58;
+        try {
+            UILabel area = text(s, "", lx, 58, lw, 340, 1);
+            area.setBackgroundColor(0.055f, 0.063f, 0.086f, 1f);
+            area.setBorder(1);
+            area.setBorderColor(0.24f, 0.25f, 0.28f, 1f);
+            List<Library.Track> l = v.listRef;
+            long total = 0;
+            for (Library.Track t : l) total += t.durationMs;
+            UILabel lh = text(s, "<b>" + esc(shorten(playlistName(p, st), 40)) + "</b>", lx + 12, 62, 420, 26, 15);
+            lh.setRichTextEnabled(true);
+            UILabel lc = text(s, l.size() + L(p, " Titel  ·  ", " tracks  ·  ") + Mp3Info.format(total), lx + lw - 250, 62, 236, 26, 12);
+            lc.setTextAlign(TextAnchor.MiddleRight);
+            lc.setFontColor(0.63f, 0.65f, 0.69f, 1f);
+            List<RowMaker> rows = new ArrayList<>();
+            for (int i = 0; i < l.size(); i++) {
+                Library.Track t = l.get(i);
+                int nr = i + 1;
+                rows.add((parent, rx, ry, w) -> {
+                    Runnable act = () -> {
+                        stopFading(st);
+                        selectTrack(st, t);
+                        if (!st.playing) play(st);
+                        syncPlayers(st);
+                    };
+                    UILabel row = button(s, parent, "", rx, ry, w - 6, 30, act);
+                    row.setBackgroundColor(nr % 2 == 1 ? 0.086f : 0.055f, nr % 2 == 1 ? 0.098f : 0.063f, nr % 2 == 1 ? 0.13f : 0.086f, 1f);
+                    row.setBorder(0);
+                    float tw = w - 6;
+                    UILabel c1 = child(s, row, String.valueOf(nr), 4, 0, 30, 30, 12);
+                    c1.setTextAlign(TextAnchor.MiddleCenter);
+                    UILabel c2 = child(s, row, shorten(t.title, 44), 40, 0, tw * 0.56f - 40, 30, 14);
+                    UILabel c3 = child(s, row, shorten(t.artist, 26), tw * 0.58f, 0, tw * 0.30f, 30, 12);
+                    UILabel c4 = child(s, row, Mp3Info.format(t.durationMs), tw - 70, 0, 60, 30, 12);
+                    c4.setTextAlign(TextAnchor.MiddleRight);
+                    for (UILabel c : new UILabel[] { c1, c3, c4 }) c.setFontColor(0.63f, 0.65f, 0.69f, 1f);
+                    for (UILabel c : new UILabel[] { c1, c2, c3, c4 }) s.actions.put(c.getID(), s.actions.get(row.getID()));
+                    v.rows.put(t.key, new UILabel[] { row, c1, c2, c3, c4 });
+                });
+            }
+            if (l.isEmpty()) {
+                UILabel e = text(s, L(p, "Keine Titel. Der Admin legt MP3s in den Ordner Plugins/Musik/music (Unterordner = Playlists).",
+                        "No tracks. The admin puts MP3s into Plugins/Musik/music (subfolders = playlists)."), lx + 12, 100, lw - 24, 60, 13);
+                e.setTextWrap(true);
+            }
+            listBox(s, "tr", rows, lx + 6, 92, lw - 12, 300, 32);
+        } finally {
+            s.panel = panel;
+            s.ox = ox;
+            s.oy = oy;
+        }
+        for (Integer id : s.actions.keySet()) if (!before.contains(id)) v.trackActions.add(id);
     }
 
     /** Kleine Aktualisierung (jede Sekunde und nach jeder Aktion): nur was sich geaendert hat, wird gesendet. */
@@ -2347,35 +2939,51 @@ public class MusicPlugin extends Plugin implements Listener {
             closeSession(s);
             return;
         }
-        if (v == null || !st.playlist.equals(v.builtPlaylist) || tracksOf(st) != v.listRef
-                || !(isEnglish(s.player) ? "en" : "de").equals(v.builtLang) || isOwnerOrAdmin(s.player, st) != v.builtManage) {
+        boolean listChanged = v != null && (!st.playlist.equals(v.builtPlaylist) || tracksOf(st) != v.listRef);
+        if (v == null || (listChanged && (s.radioView || v.trackBox == null)) || v.builtRadio != s.radioView
+                || (s.radioView && !java.util.Objects.equals(st.trackKey, v.builtKey))
+                || !(isEnglish(s.player) ? "en" : "de").equals(v.builtLang) || isOwnerOrAdmin(s.player, stations.get(s.stationId)) != v.builtManage) {
             showPlayer(s);
             return;
         }
+        if (listChanged) buildTracks(s, st, v);
         Player p = s.player;
         long now = System.currentTimeMillis();
         Library.Track t = currentTrack(st);
         List<Library.Track> l = v.listRef;
         int idx = t == null ? -1 : l.indexOf(t);
-        setT(v, v.title, t == null ? L(p, "Keine Musik vorhanden", "No music available") : shorten(t.title, 60));
-        setT(v, v.artist, t == null ? "" : shorten(t.artist, 70));
-        setT(v, v.counter, idx >= 0 ? L(p, "Titel " + (idx + 1) + " von " + l.size(), "Track " + (idx + 1) + " of " + l.size()) : "");
+        boolean radio = t != null && t.url != null;
+        Radio.Sender rs = radio ? radios.byKey(t.key) : null;
+        setT(v, v.title, t == null ? L(p, "Keine Musik vorhanden", "No music available")
+                : radio && rs != null && !rs.nowTitle.isEmpty() ? shorten(t.title + "  ·  " + rs.nowTitle, 64) : shorten(t.title, 60));
+        setT(v, v.artist, t == null ? "" : radio && rs != null
+                ? shorten(L(p, "Internetradio", "Internet radio") + (rs.format.isEmpty() ? "" : " · " + rs.format) + "  ·  "
+                        + L(p, "Freigegeben von ", "Approved by ") + rs.approvedBy + L(p, " am ", " on ") + rs.date, 90)
+                : shorten(t.artist, 70));
+        setT(v, v.counter, radio ? (st.id == serverWideId && serverWide() == st ? L(p, "Internetradio · serverweit", "Internet radio · server-wide")
+                : L(p, "Internetradio", "Internet radio"))
+                : idx >= 0 ? L(p, "Titel " + (idx + 1) + " von " + l.size(), "Track " + (idx + 1) + " of " + l.size()) : "");
         boolean changing = st.playing && now < st.holdUntil;
         if (!java.util.Objects.equals(v.shown.get(v.header), changing ? "c" : "n")) {
             v.header.setText(changing ? "CHANGING RECORD …" : L(p, "JETZT LÄUFT", "NOW PLAYING"));
             v.header.setFontColor(changing ? 1f : 0.85f, changing ? 0.6f : 0.75f, changing ? 0.2f : 0.55f, 1f);
             v.shown.put(v.header, changing ? "c" : "n");
         }
-        setT(v, v.status, changing ? "Changing record …" : (!st.playing && t != null ? (st.elapsedMs > 0 ? L(p, "Pause", "Paused") : L(p, "Gestoppt", "Stopped")) : ""));
-        long pos = t == null ? 0 : Math.max(0, Math.min(st.position(now), t.durationMs));
+        Station swSt = serverWide();
+        String status = changing ? "Changing record …" : (!st.playing && t != null ? (st.elapsedMs > 0 ? L(p, "Pause", "Paused") : L(p, "Gestoppt", "Stopped")) : "");
+        if (status.isEmpty() && t != null && !radio && !mp3Approved()) status = L(p, "Musik noch nicht vom Admin freigegeben", "Music not yet approved by an admin");
+        if (status.isEmpty() && radio && radioOff.contains(p.getUID())) status = L(p, "Radio für dich aus (/music an)", "Radio off for you (/music on)");
+        if (status.isEmpty() && swSt != null && swSt != st) status = L(p, "Stumm: serverweites Radio läuft", "Muted: server-wide radio is on");
+        setT(v, v.status, status);
+        long pos = t == null ? 0 : radio ? Math.max(0, st.position(now)) : Math.max(0, Math.min(st.position(now), t.durationMs));
         setT(v, v.time, t == null ? "" : Mp3Info.format(pos));
-        setT(v, v.total, t == null ? "" : Mp3Info.format(t.durationMs));
+        setT(v, v.total, t == null ? "" : radio ? "LIVE" : Mp3Info.format(t.durationMs));
         int px = t == null || t.durationMs <= 0 ? 0 : Math.round(BAR_W * pos / (float) t.durationMs);
         if (px != v.fillPx) {
             v.fillPx = px;
             v.fill.setSize(Math.max(1, px), 8, false);
             v.knob.setPosition(BAR_X + px - 7 + s.ox, BAR_Y - 3 + s.oy, false);
-            v.knob.setVisible(t != null);
+            v.knob.setVisible(t != null && t.url == null && !s.radioView);
         }
         String hk = t == null ? null : t.key;
         if (!java.util.Objects.equals(hk, v.hlKey)) {
@@ -2424,15 +3032,10 @@ public class MusicPlugin extends Plugin implements Listener {
     private void syncPlayers(Station st) {
         for (Session x : new ArrayList<>(sessions.values())) {
             if (x.mode == Mode.PLAYER && x.stationId == st.id) updatePlayer(x);
+            else if (x.miniTitle != null) updateMini(x);
         }
     }
 
-    /** Fenster neu aufbauen (z. B. nach "Musik neu einlesen"); st == null: alle. */
-    private void rebuildPlayers(Station st) {
-        for (Session x : new ArrayList<>(sessions.values())) {
-            if (x.mode == Mode.PLAYER && (st == null || x.stationId == st.id)) showPlayer(x);
-        }
-    }
 
     private void choosePlaylist(Station st, String name) {
         st.playlist = name;
@@ -2446,7 +3049,7 @@ public class MusicPlugin extends Plugin implements Listener {
             }
         }
         saveStation(st);
-        rebuildPlayers(st);
+        syncPlayers(st);
     }
 
     // ---------------- Liste mit Scrollbalken (oder Blaettern, wenn scrollLists=false)
@@ -2463,11 +3066,11 @@ public class MusicPlugin extends Plugin implements Listener {
         }
         if (scrollLists) {
             UIScrollView sv = new UIScrollView(UIScrollView.ScrollViewMode.Vertical);
-            sv.setPosition(x, y, false);
+            sv.setPosition(x + s.ox, y + s.oy, false);
             sv.setSize(w, h, false);
             sv.setVerticalScrollerVisibility(UIScrollView.ScrollerVisibility.AlwaysVisible);
             sv.setHorizontalScrollerVisibility(UIScrollView.ScrollerVisibility.Hidden);
-            sv.setMouseWheelScrollSize(rowH * 2);
+            sv.setMouseWheelScrollSize(scrollStep);
             s.panel.addChild(sv);
             for (RowMaker r : rows) {
                 UIElement row = new UIElement();
@@ -2481,24 +3084,13 @@ public class MusicPlugin extends Plugin implements Listener {
         int pages = (rows.size() + fit - 1) / fit;
         int page = Math.max(0, Math.min(s.listPage.getOrDefault(id, 0), pages - 1));
         for (int i = page * fit; i < Math.min(rows.size(), page * fit + fit); i++) rows.get(i).make(s.panel, x, y + (i - page * fit) * rowH, w - 36);
-        button(s, "▲", x + w - 30, y, 28, 28, page > 0 ? () -> { s.listPage.put(id, page - 1); showPlayer(s); } : null);
+        button(s, "▲", x + w - 30, y, 28, 28, page > 0 ? () -> { s.listPage.put(id, page - 1); refresh(s); } : null);
         UILabel pl = text(s, (page + 1) + "/" + pages, x + w - 34, y + h / 2 - 10, 36, 20, 10);
         pl.setTextAlign(TextAnchor.MiddleCenter);
-        button(s, "▼", x + w - 30, y + h - 30, 28, 28, page < pages - 1 ? () -> { s.listPage.put(id, page + 1); showPlayer(s); } : null);
+        button(s, "▼", x + w - 30, y + h - 30, 28, 28, page < pages - 1 ? () -> { s.listPage.put(id, page + 1); refresh(s); } : null);
     }
 
-    // ---------------- Seite "Verwaltung der Anlage" (Besitzer und Admin), im selben Fenster wie der Player
-    // (frueher ein Radialmenue: der Wechsel zwischen Fenster und Radialmenue war hart, Texte wurden abgeschnitten)
-
-    private void openManage(Player p, Station st) {
-        if (!isOwnerOrAdmin(p, st)) {
-            openPlayer(p, st);
-            return;
-        }
-        Session s = openSession(p);
-        s.stationId = st.id;
-        showManage(s);
-    }
+    // ---------------- Seite "Anlage einstellen" (Besitzer und Admin)
 
     private void showManage(Session s) {
         Station st = stations.get(s.stationId);
@@ -2510,61 +3102,629 @@ public class MusicPlugin extends Plugin implements Listener {
         leaveEditor(s);
         s.mode = Mode.MANAGE;
         s.backToManage = -1;
-        float W = 520;
-        frame(s, L(p, "Verwaltung: ", "Management: ") + modelLabel(p, st.model), W, () -> showPlayer(s), null);
-        float y = 64;
-        // Hoerradius
-        text(s, L(p, "Hörradius", "Hearing radius"), 18, y, 230, 32, 14);
-        button(s, "−", 270, y, 50, 32, () -> {
+        shell(s, L(p, "Anlage einstellen", "Station settings"), "manage", null);
+        float x = 18, w = 412, y = 52;
+        columnLine(s);
+        y = section(s, L(p, "KLANG", "SOUND"), x, y, w);
+        y = stepper(s, L(p, "Hörradius", "Hearing radius"), Math.round(st.radius) + " m", x, y, w, () -> {
             st.radius = Math.max(minRadius, st.radius - (st.radius > 20 ? 5f : 2f));
             applyVolumeRadius(st);
             showManage(s);
-        });
-        UILabel rv = text(s, Math.round(st.radius) + " m", 324, y, 120, 32, 15);
-        rv.setTextAlign(TextAnchor.MiddleCenter);
-        button(s, "+", 448, y, 50, 32, () -> {
+        }, () -> {
             st.radius = Math.min(maxRadius, st.radius + (st.radius >= 20 ? 5f : 2f));
             applyVolumeRadius(st);
             showManage(s);
         });
-        y += 44;
-        // Nutzungsrechte
-        text(s, L(p, "Bedienen dürfen", "Who may operate it"), 18, y, 200, 32, 14);
-        UILabel r1 = button(s, L(p, "Nur ich + Admins", "Only me + admins"), 228, y, 154, 32, () -> { st.shared = false; saveStation(st); showManage(s); });
-        UILabel r2 = button(s, L(p, "Alle Spieler", "All players"), 386, y, 112, 32, () -> { st.shared = true; saveStation(st); showManage(s); });
+        y = stepper(s, L(p, "Lautstärke", "Volume"), Math.round(st.volume * 100) + " %", x, y, w, () -> {
+            st.volume = Math.max(0.1f, Math.round((st.volume - 0.1f) * 10f) / 10f);
+            applyVolumeRadius(st);
+            showManage(s);
+        }, () -> {
+            st.volume = Math.min(1.5f, Math.round((st.volume + 0.1f) * 10f) / 10f);
+            applyVolumeRadius(st);
+            showManage(s);
+        });
+        y = section(s, L(p, "WER DARF BEDIENEN?", "WHO MAY OPERATE IT?"), x, y + 14, w);
+        UILabel r1 = button(s, L(p, "Nur ich + Admins", "Only me + admins"), x, y, 203, 34, () -> { st.shared = false; saveStation(st); showManage(s); });
+        UILabel r2 = button(s, L(p, "Alle Spieler", "All players"), x + 209, y, 203, 34, () -> { st.shared = true; saveStation(st); showManage(s); });
         highlight(r1, !st.shared);
         highlight(r2, st.shared);
-        y += 56;
-        // Weitere Seiten
-        button(s, "✎  " + L(p, "Anlage bearbeiten (verschieben, drehen, Gerät, Größe, Lautstärke)",
-                "Edit station (move, rotate, device, size, volume)"), 18, y, W - 36, 34, () -> {
-                    if (st.editingBy >= 0 && st.editingBy != p.getDbID()) {
-                        p.sendTextMessage(L(p, "Die Anlage wird gerade von jemand anderem bearbeitet.", "Someone else is editing this station."));
-                        return;
-                    }
-                    s.backToManage = st.id;
-                    showEditor(s, st);
-                    s.backToManage = st.id;
-                });
         y += 42;
-        if (canUse(p)) {
-            button(s, L(p, "Übersicht der Anlagen (wie /music)", "Station overview (like /music)"), 18, y, W - 36, 34, () -> {
-                s.backToManage = st.id;
-                showMenu(s);
-            });
+        hint(s, L(p, "Aufstellen, verschieben und löschen dürfen immer nur der Besitzer und Admins.",
+                "Only the owner and admins may place, move and delete it."), x, y, w, 36);
+
+        x = 462;
+        w = 428;
+        y = section(s, L(p, "AUFSTELLUNG", "PLACEMENT"), x, 52, w);
+        String[][] info = { { L(p, "Gerät", "Device"), modelLabel(p, st.model) }, { L(p, "Größe", "Size"), Math.round(st.scale * 100) + " %" },
+                { L(p, "Platz", "Position"), "X " + Math.round(st.x) + "  ·  Y " + Math.round(st.y) + "  ·  Z " + Math.round(st.z) },
+                { L(p, "Besitzer", "Owner"), st.ownerName } };
+        for (String[] r : info) {
+            text(s, r[0], x, y, 140, 28, 14);
+            text(s, shorten(r[1], 34), x + 150, y, w - 150, 28, 14).setTextAlign(TextAnchor.MiddleRight);
+            y += 30;
+        }
+        y += 8;
+        UILabel eb = button(s, L(p, "Verschieben, drehen, Gerät, Größe …", "Move, rotate, device, size …"), x, y, w, 38, () -> {
+            s.backToManage = st.id;
+            editStation(s, st);
+        });
+        highlight(eb, true);
+        y += 44;
+        hint(s, L(p, "Öffnet den Editor mit Vorschau in der Welt.", "Opens the editor with a preview in the world."), x, y, w, 18);
+        y = section(s, L(p, "ENTFERNEN", "REMOVE"), x, y + 36, w);
+        boolean ask = ("st" + st.id).equals(s.confirmKey);
+        UILabel del = button(s, ask ? L(p, "Wirklich löschen?", "Really delete?") : L(p, "Diese Anlage löschen", "Delete this station"), x, y, w, 36, () -> {
+            if (!("st" + st.id).equals(s.confirmKey)) {
+                s.confirmKey = "st" + st.id;
+                showManage(s);
+                return;
+            }
+            s.confirmKey = null;
+            deleteStation(st);
+            s.stationId = -1;
+            if (canUse(p)) showMenu(s);
+            else closeSession(s);
+        });
+        danger(del);
+    }
+
+    /** Editor fuer eine vorhandene Anlage, ausser jemand anderes hat ihn gerade offen. */
+    private void editStation(Session s, Station st) {
+        if (!isOwnerOrAdmin(s.player, st)) return;
+        if (st.editingBy >= 0 && st.editingBy != s.player.getDbID()) {
+            s.player.sendTextMessage(L(s, "Die Anlage wird gerade von jemand anderem bearbeitet.", "Someone else is editing this station."));
+            return;
+        }
+        showEditor(s, st);
+    }
+
+    // ---- Bausteine der zweispaltigen Seiten (Spalten ab x = 18 und x = 462)
+
+    private void columnLine(Session s) {
+        text(s, "", 446, 60, 1, PH - 90, 1).setBackgroundColor(0.24f, 0.25f, 0.28f, 1f);
+    }
+
+    /** Ueberschrift eines Abschnitts; liefert die y-Position darunter. */
+    private float section(Session s, String t, float x, float y, float w) {
+        text(s, t, x, y, w, 22, 12).setFontColor(0.85f, 0.75f, 0.55f, 1f);
+        return y + 28;
+    }
+
+    /** Grauer Hinweistext, umbrechend. */
+    private void hint(Session s, String t, float x, float y, float w, float h) {
+        UILabel l = text(s, t, x, y, w, Math.max(h, 20), 13);
+        l.setTextWrap(true);
+        l.setFontColor(0.63f, 0.65f, 0.69f, 1f);
+    }
+
+    /** Zeile "Text   − Wert +"; liefert die naechste y-Position. */
+    private float stepper(Session s, String label, String value, float x, float y, float w, Runnable minus, Runnable plus) {
+        text(s, label, x, y, w - 190, 32, 14);
+        button(s, "−", x + w - 182, y, 46, 32, minus);
+        text(s, value, x + w - 134, y, 86, 32, 15).setTextAlign(TextAnchor.MiddleCenter);
+        button(s, "+", x + w - 46, y, 46, 32, plus);
+        return y + 38;
+    }
+
+    /** Zeile "Text   an | aus"; liefert die naechste y-Position. */
+    private float toggle(Session s, String label, float x, float y, float w, boolean on, java.util.function.Consumer<Boolean> set) {
+        text(s, label, x, y, w - 170, 32, 14);
+        UILabel a = button(s, L(s.player, "an", "on"), x + w - 160, y, 77, 32, () -> set.accept(true));
+        UILabel b = button(s, L(s.player, "aus", "off"), x + w - 77, y, 77, 32, () -> set.accept(false));
+        a.setFontSize(13);
+        b.setFontSize(13);
+        highlight(a, on);
+        highlight(b, !on);
+        return y + 38;
+    }
+
+    // ---------------- Seite "Meine Einstellungen": gilt nur fuer den Spieler selbst
+
+    private void showMe(Session s) {
+        leaveEditor(s);
+        s.mode = Mode.ME;
+        Player p = s.player;
+        shell(s, L(p, "Meine Einstellungen", "My settings"), "me", null);
+        float x = 18, w = 540, y = 52;
+        hint(s, L(p, "Gilt nur für dich, auf allen Anlagen. Andere Spieler merken davon nichts.",
+                "Applies only to you, on all stations. Other players do not notice."), x, y, w, 18);
+        y = section(s, L(p, "LICHTSHOW FÜR MICH", "LIGHT SHOW FOR ME"), x, y + 30, w);
+        int[] pref = lightPref(p);
+        if (!p.isAdmin()) {                     // Admins stellen die Helligkeit an der Anlage selbst ein
+            y = stepper(s, L(p, "Meine Lichtstärke", "My brightness"), pref[0] == 0 ? L(p, "aus", "off") : pref[0] + " %", x, y, w,
+                    () -> { setPref(p, Math.max(0, pref[0] - 10), pref[1]); showMe(s); },
+                    () -> { setPref(p, Math.min(100, pref[0] + 10), pref[1]); showMe(s); });
+            hint(s, L(p, "100 % = so hell, wie der Besitzer es eingestellt hat. Gilt nicht für Anlagen, die du selbst bedienen darfst.",
+                    "100 % = as bright as the owner set it. Does not apply to stations you may operate yourself."), x, y, w, 32);
             y += 42;
         }
-        if (p.isAdmin()) {
-            button(s, "⚙  " + L(p, "Plugin-Einstellungen (Admin)", "Plugin settings (admin)"), 18, y, W - 36, 34, () -> {
-                s.backToManage = st.id;
-                showSettings(s);
-            });
+        y = toggle(s, L(p, "Blitzeffekte", "Flash effects"), x, y, w, pref[1] == 0, v -> { setPref(p, pref[0], v ? 0 : 1); showMe(s); });
+        hint(s, L(p, "Aus: nur sanfte Farbwechsel und langsame Bewegung statt Blitzen im Takt (bei Lichtempfindlichkeit).",
+                "Off: only gentle colour changes and slow movement instead of flashes to the beat (if you are sensitive to light)."), x, y, w, 32);
+        y = section(s, L(p, "INTERNETRADIO FÜR MICH", "INTERNET RADIO FOR ME"), x, y + 48, w);
+        y = toggle(s, L(p, "Internetradio hören", "Listen to internet radio"), x, y, w, !radioOff.contains(p.getUID()), v -> {
+            if (v) {
+                radioOff.remove(p.getUID());
+                radioSeen.add(p.getUID());                     // der Hinweis zur IP-Adresse steht direkt darunter
+            } else {
+                radioOff.add(p.getUID());
+            }
+            saveRadioPlayers();
+            showMe(s);
+        });
+        hint(s, L(p, "Der Ton kommt direkt vom Sender, der dabei deine IP-Adresse sieht. Geht auch im normalen Chat: /music aus und /music an.",
+                "The sound comes directly from the station, which sees your IP address. Also works in the normal chat: /music off and /music on."), x, y, w, 32);
+        y = section(s, L(p, "SPRACHE", "LANGUAGE"), x, y + 48, w);
+        UILabel de = button(s, "Deutsch", x, y, 160, 34, () -> { langs.put(p.getUID(), "de"); saveSettings(); showMe(s); });
+        UILabel en = button(s, "English", x + 166, y, 160, 34, () -> { langs.put(p.getUID(), "en"); saveSettings(); showMe(s); });
+        highlight(de, !isEnglish(p));
+        highlight(en, isEnglish(p));
+    }
+
+
+    // ------------------------------------------------------------------ Discokugel: Licht und Kopplung
+
+    boolean isDisco(Station st) {
+        ModelRuntime.Def d = st == null ? null : models.def(st.model);
+        return d != null && (d.data.disco || d.data.spotlight);
+    }
+
+    boolean isSpot(Station st) {
+        ModelRuntime.Def d = st == null ? null : models.def(st.model);
+        return d != null && d.data.spotlight;
+    }
+
+    static final int MAX_SPOTS = 10;
+
+    /** Strahler, die dieser Anlage folgen (und die Anlage selbst, wenn sie ein Strahler ist), nach Nummer sortiert. */
+    List<Station> spotGroup(Station src) {
+        List<Station> g = new ArrayList<>();
+        for (Station o : stations.values()) {
+            if ((o == src || o.linkedTo == src.id) && isSpot(o)) g.add(o);
         }
+        g.sort(Comparator.comparingInt(o -> o.id));
+        return g;
+    }
+
+    int linkedSpots(Station src) {
+        int n = 0;
+        for (Station o : stations.values()) if (o.linkedTo == src.id && isSpot(o)) n++;
+        return n;
+    }
+
+    /** Darf der Besitzer von a die Anlage b mitnutzen (eigene oder freigegebene)? Fuer automatisches Koppeln. */
+    private static boolean ownerMayUse(Station a, Station b) {
+        return b.shared || (a.ownerUid != null && a.ownerUid.equals(b.ownerUid));
+    }
+
+    /** Strahler ohne eigene Musik koppeln sich an die naechste spielende Anlage in der Naehe (abschaltbar). */
+    private void autoLinkSpots() {
+        for (Station st : stations.values()) {
+            if (!st.autoLink || st.linkedTo >= 0 || st.playing || !isSpot(st)) continue;
+            Station best = null;
+            float bd = Float.MAX_VALUE;
+            for (Station o : stations.values()) {
+                if (o == st || o.linkedTo >= 0 || !o.playing || !ownerMayUse(st, o)) continue;
+                float d = dist(st, o);
+                if (d > linkRadius || d >= bd || linkedSpots(o) >= MAX_SPOTS) continue;
+                best = o;
+                bd = d;
+            }
+            if (best != null) {
+                adoptShow(st, best);
+                st.linkedTo = best.id;
+                saveStation(st);
+                log("Strahler #" + st.id + " automatisch mit Anlage #" + best.id + " (" + best.model + ") gekoppelt.");
+            }
+        }
+    }
+
+    /** Sichtbarkeit des Lichtkegels (Volumetrie): kraeftig und mit der Lichtstaerke der Anlage. */
+    static float beamFog(Station st) {
+        return Math.max(1f, 8.0f * st.lightLevel / 100f);
+    }
+
+    /**
+     * Alle Einstellungen eines Strahlers uebernehmen. Einzige Ausnahme: die Neigung nur bei gleicher Aufstellung
+     * (Boden / Wand / Decke), sonst wuerde z. B. ein Deckenstrahler mit "20 Grad nach oben" in die Decke leuchten.
+     */
+    static void copyShow(Station from, Station to) {
+        to.lightLevel = from.lightLevel;
+        to.lightMode = from.lightMode;
+        to.lightEvery = from.lightEvery;
+        to.lightShift = from.lightShift;
+        to.colorMode = from.colorMode;
+        to.chase = from.chase;
+        to.beamVisible = from.beamVisible;
+        to.swingMode = from.swingMode;
+        to.swingDeg = from.swingDeg;
+        to.beamAngle = from.beamAngle;
+        if (to.model.equals(from.model)) to.tilt = from.tilt;
+    }
+
+    /** Alle Einstellungen eines Strahlers als Text (erkennt, ob auf der Lichtshow-Seite etwas geaendert wurde). */
+    private static String showSig(Station st) {
+        return st.id + ":" + st.lightLevel + "," + st.lightMode + "," + st.lightEvery + "," + st.lightShift + "," + st.colorMode + ","
+                + st.chase + "," + st.beamVisible + "," + st.swingMode + "," + st.swingDeg + "," + st.beamAngle + "," + st.tilt;
+    }
+
+    /** Aenderung an einem gekoppelten Strahler auf alle anderen der Gruppe uebertragen (ausser "Gemeinsam einstellen" ist aus). */
+    private void shareShow(Player p, Station st) {
+        if (!st.groupEdit) return;
+        for (Station o : spotGroup(discoSource(st))) {
+            if (o == st || !o.groupEdit || !canControl(p, o)) continue;
+            float tilt = o.tilt;
+            int sm = o.swingMode, sd = o.swingDeg;
+            copyShow(st, o);
+            if (o.tilt != tilt) applySpot(o);
+            else applyBeam(o);
+            if (o.swingMode != sm || o.swingDeg != sd) swingReset(o);
+        }
+    }
+
+    /** Neu gekoppelter Strahler: Einstellungen der Strahler uebernehmen, die schon an dieser Anlage haengen. */
+    private void adoptShow(Station st, Station src) {
+        if (!st.groupEdit) return;
+        for (Station o : spotGroup(src)) {
+            if (o == st || !o.groupEdit) continue;
+            copyShow(o, st);
+            applySpot(st);
+            swingReset(st);
+            return;
+        }
+    }
+
+    /** Neigung geaendert: Kopf stellen und Kegel senden. */
+    private void applySpot(Station st) {
+        ModelRuntime.Def def = models.def(st.model);
+        if (def == null) return;
+        for (ModelRuntime.Parts pr : st.parts.values()) models.pose(st, def, pr);
+        applyBeam(st);
+    }
+
+    /** Breite und Sichtbarkeit des Lichtkegels sofort an alle Zuschauer senden (Kopf bleibt in Bewegung). */
+    private void applyBeam(Station st) {
+        for (ModelRuntime.Parts pr : st.parts.values()) {
+            for (net.risingworld.api.worldelements.Light li : pr.lights) {
+                li.setSpotAngle(st.beamAngle);
+                li.setSpotInnerAngle(st.beamAngle * 0.55f);
+                li.setVolumetrics(st.beamVisible);
+                if (st.beamVisible) li.setVolumetricsIntensity(beamFog(st));
+            }
+        }
+        saveStation(st);
+    }
+
+    static float dist(Station a, Station b) {
+        float dx = a.x - b.x, dy = a.y - b.y, dz = a.z - b.z;
+        return (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
+    }
+
+    /** Licht-Seite der Discokugel: "Fuer die Anlage" (wer sie bedienen darf) und "Fuer mich" (jeder). */
+    private void showLight(Session s) {
+        Station st = stations.get(s.stationId);
+        Player p = s.player;
+        if (st == null || !isDisco(st)) {
+            closeSession(s);
+            return;
+        }
+        leaveEditor(s);
+        if (!canControl(p, st)) {                                    // Besucher: nur die eigenen Einstellungen
+            showMe(s);
+            return;
+        }
+        s.mode = Mode.LIGHT;
+        boolean spot = isSpot(st);
+        float rg = spot ? 40 : 42;
+        if (spot) {                                                  // etwas geaendert: gilt fuer alle gekoppelten Strahler
+            String sig = showSig(st);
+            if (s.lightSig != null && s.lightSig.startsWith(st.id + ":") && !s.lightSig.equals(sig)) shareShow(p, st);
+            s.lightSig = sig;
+        }
+        float W = 560;
+        shell(s, L(p, "Lichtshow", "Light show"), "light", null);
+        float y = 52;
+        {
+            UILabel h1 = text(s, L(p, "FÜR DIE ANLAGE  (gilt für alle Zuschauer)", "FOR THE STATION  (applies to all viewers)"), 18, y, W - 36, 24, 13);
+            h1.setFontColor(0.85f, 0.75f, 0.55f, 1f);
+            y += 32;
+            text(s, L(p, "Lichtstärke", "Brightness"), 18, y, 200, 32, 14);
+            button(s, "−", 300, y, 50, 32, () -> { st.lightLevel = Math.max(10, st.lightLevel - 10); if (spot) applyBeam(st); saveStation(st); showLight(s); });
+            UILabel lv = text(s, st.lightLevel + " %", 354, y, 120, 32, 15);
+            lv.setTextAlign(TextAnchor.MiddleCenter);
+            button(s, "+", 478, y, 50, 32, () -> { st.lightLevel = Math.min(500, st.lightLevel + 10); if (spot) applyBeam(st); saveStation(st); showLight(s); });
+            y += rg;
+            text(s, L(p, "Lichtmodus", "Light mode"), 18, y, 200, 32, 14);
+            String[] mn = { L(p, "Automatisch", "Automatic"), L(p, "Im Takt", "To the beat"), L(p, "Lautstärke", "By volume") };
+            float bx = 190;
+            for (int m = 0; m < 3; m++) {
+                final int mm = m;
+                UILabel b = button(s, mn[m], bx, y, 110, 32, () -> { st.lightMode = mm; saveStation(st); showLight(s); });
+                b.setFontSize(13);
+                highlight(b, st.lightMode == m);
+                bx += 114;
+            }
+            y += rg;
+            text(s, L(p, "Wechsel", "Change"), 18, y, 170, 32, 14);
+            int[] ev = { 1, 2, 4, 8, 16 };
+            String[] en = { L(p, "jeder Schlag", "every beat"), L(p, "jeder 2.", "every 2nd"), L(p, "jeder 4.", "every 4th"),
+                    L(p, "jeder 8.", "every 8th"), L(p, "jeder 16.", "every 16th") };
+            bx = 130;
+            for (int k = 0; k < ev.length; k++) {
+                final int e = ev[k];
+                UILabel b = button(s, en[k], bx, y, k == 0 ? 102 : 70, 32, () -> { st.lightEvery = e; saveStation(st); showLight(s); });
+                b.setFontSize(12);
+                highlight(b, st.lightEvery == e);
+                bx += (k == 0 ? 102 : 70) + 4;
+            }
+            y += rg;
+            text(s, L(p, "Versatz (½ Schlag)", "Offset (½ beat)"), 18, y, 200, 32, 14);
+            onOff(s, y, st.lightShift, v -> { st.lightShift = v; saveStation(st); showLight(s); });
+            y += rg;
+            if (spot) {
+                text(s, L(p, "Lichtkegel", "Beam width"), 18, y, 200, 32, 14);
+                button(s, "−", 300, y, 50, 30, () -> { st.beamAngle = Math.max(10, st.beamAngle - 5); applyBeam(st); showLight(s); });
+                UILabel bv = text(s, st.beamAngle + "°", 354, y, 120, 30, 15);
+                bv.setTextAlign(TextAnchor.MiddleCenter);
+                button(s, "+", 478, y, 50, 30, () -> { st.beamAngle = Math.min(90, st.beamAngle + 5); applyBeam(st); showLight(s); });
+                y += rg;
+                text(s, L(p, "Neigung", "Tilt"), 18, y, 200, 32, 14);
+                button(s, "−", 300, y, 50, 30, () -> { st.tilt = Math.max(-90f, st.tilt - 10f); applySpot(st); showLight(s); });
+                UILabel tv = text(s, Math.round(st.tilt) + "°", 354, y, 120, 30, 15);
+                tv.setTextAlign(TextAnchor.MiddleCenter);
+                button(s, "+", 478, y, 50, 30, () -> { st.tilt = Math.min(90f, st.tilt + 10f); applySpot(st); showLight(s); });
+                y += rg;
+                text(s, L(p, "Farben", "Colours"), 18, y, 200, 32, 14);
+                UILabel c0 = button(s, L(p, "alle gleich", "all the same"), 300, y, 112, 30, () -> { st.colorMode = 0; saveStation(st); showLight(s); });
+                UILabel c1 = button(s, L(p, "wechselnd", "alternating"), 416, y, 112, 30, () -> { st.colorMode = 1; saveStation(st); showLight(s); });
+                c0.setFontSize(13);
+                c1.setFontSize(13);
+                highlight(c0, st.colorMode == 0);
+                highlight(c1, st.colorMode == 1);
+                y += rg;
+                text(s, L(p, "Lauflicht", "Chaser"), 18, y, 200, 32, 14);
+                onOff(s, y, st.chase, v -> { st.chase = v; saveStation(st); showLight(s); });
+                y += rg;
+                text(s, L(p, "Lichtkegel sichtbar", "Visible beam"), 18, y, 200, 32, 14);
+                onOff(s, y, st.beamVisible, v -> { st.beamVisible = v; applyBeam(st); showLight(s); });
+                y += 30;
+                UILabel vh = text(s, L(p, "Sichtbare Lichtkegel kosten Leistung, besonders bei mehreren Strahlern.",
+                        "Visible beams cost performance, especially with several spotlights."), 18, y, W - 36, 16, 12);
+                vh.setFontColor(0.9f, 0.7f, 0.4f, 1f);
+                y += 24;
+                text(s, L(p, "Automatisch koppeln", "Link automatically"), 18, y, 200, 32, 14);
+                onOff(s, y, st.autoLink, v -> { st.autoLink = v; saveStation(st); showLight(s); });
+                y += rg;
+            } else {
+                text(s, L(p, "Qualität", "Quality"), 18, y, 200, 32, 14);
+                String[] qn = { L(p, "Niedrig", "Low"), L(p, "Mittel", "Medium"), L(p, "Hoch", "High") };
+                bx = 190;
+                for (int q = 0; q < 3; q++) {
+                    final int qq = q;
+                    UILabel b = button(s, qn[q], bx, y, 110, 32, () -> {
+                        if (st.lightQuality == qq) return;
+                        st.lightQuality = qq;
+                        saveStation(st);
+                        removeAllObjects(st);                    // Lichter neu aufbauen (Anzahl je Stufe), beim naechsten Takt wieder da
+                        showLight(s);
+                    });
+                    b.setFontSize(13);
+                    highlight(b, st.lightQuality == q);
+                    bx += 114;
+                }
+                y += 34;
+                UILabel qi = text(s, L(p, "Hoch: 3 Farben, Lichtpunkte · Mittel: 1 Farbe, Lichtpunkte · Niedrig: nur farbiges Raumlicht",
+                        "High: 3 colours, light spots · Medium: 1 colour, light spots · Low: coloured room light only"), 18, y, 860, 18, 12);
+                qi.setFontColor(0.63f, 0.65f, 0.69f, 1f);
+                y += 28;
+            }
+            ModelData.MatAnim ga = glowAnim(models.def(st.model));
+            if (ga != null && !spot) y = glowRows(s, st, ga, y);
+            Station src = st.linkedTo >= 0 ? stations.get(st.linkedTo) : null;
+            if (src != null) {
+                text(s, "🔗 " + L(p, "Gekoppelt mit ", "Linked to ") + modelLabel(p, src.model) + " (" + Math.round(dist(st, src)) + " m)",
+                        18, y, 330, 32, 14);
+                button(s, L(p, "Entkoppeln", "Unlink"), 360, y, 168, 32, () -> {
+                    st.linkedTo = -1;
+                    st.autoLink = false;                     // nicht gleich wieder automatisch koppeln
+                    st.playing = false;
+                    st.runningSince = -1;
+                    saveStation(st);
+                    showLight(s);
+                });
+            } else {
+                button(s, "🔗 " + L(p, "Mit Anlage koppeln …", "Link to a station …"), 18, y, W - 36, 32, () -> showLink(s));
+            }
+            y += 50;
+        }
+        if (spot) spotColumn(s, st);                                 // rechte Spalte: Bewegung im Takt
+        else {
+            section(s, L(p, "FÜR MICH", "FOR ME"), 590, 52, 300);
+            hint(s, L(p, "Blitzeffekte stellt jeder Spieler für sich unter „Meine Einstellungen“ ein.",
+                    "Every player sets flash effects for themselves under \"My settings\"."), 590, 80, 300, 36);
+        }
+    }
+
+    /** Strahler, rechte Spalte der Lichtshow-Seite: Bewegung im Takt und Gruppe. */
+    private void spotColumn(Session s, Station st) {
+        Player p = s.player;
+        float x = 576, w = 314, y = 52, h = (w - 6) / 2;
+        UILabel sep = text(s, "", 561, 60, 1, PH - 90, 1);
+        sep.setBackgroundColor(0.24f, 0.25f, 0.28f, 1f);
+        UILabel h1 = text(s, L(p, "BEWEGUNG IM TAKT", "MOVEMENT TO THE BEAT"), x, y, w, 24, 13);
+        h1.setFontColor(0.85f, 0.75f, 0.55f, 1f);
+        y += 32;
+        String[] mn = { L(p, "aus", "off"), L(p, "gemeinsam", "together"), L(p, "gegenläufig", "opposite"), L(p, "Welle", "wave") };
+        for (int k = 0; k < 4; k++) {
+            final int m = k;
+            UILabel b = button(s, mn[k], x + (k % 2) * (h + 6), y + (k / 2) * 36, h, 30, () -> { st.swingMode = m; saveStation(st); swingReset(st); showLight(s); });
+            b.setFontSize(13);
+            highlight(b, st.swingMode == m);
+        }
+        y += 82;
+        text(s, L(p, "Schwenk auf / ab", "Swing up / down"), x, y, 140, 30, 14);
+        button(s, "−", x + 144, y, 44, 30, () -> { st.swingDeg = Math.max(5, st.swingDeg - 5); saveStation(st); swingReset(st); showLight(s); });
+        UILabel dv = text(s, "± " + st.swingDeg + "°", x + 190, y, 78, 30, 15);
+        dv.setTextAlign(TextAnchor.MiddleCenter);
+        button(s, "+", x + 270, y, 44, 30, () -> { st.swingDeg = Math.min(60, st.swingDeg + 5); saveStation(st); swingReset(st); showLight(s); });
+        y += 38;
+        String[] hint = {
+                L(p, "Der Kopf hebt und senkt sich um die", "The head moves up and down around the"),
+                L(p, "eingestellte Neigung. Tempo: „Wechsel“.", "tilt you set. Speed: \"Change\"."),
+                L(p, "Gegenläufig und Welle: gekoppelte Strahler", "Opposite and wave: linked spotlights"),
+                L(p, "bewegen sich versetzt, wie beim Lauflicht.", "move staggered, like the chaser.") };
+        for (String l : hint) {
+            UILabel t = text(s, l, x, y, w, 17, 12);
+            t.setFontColor(0.63f, 0.65f, 0.69f, 1f);
+            y += 17;
+        }
+        y += 14;
+        int linked = spotGroup(discoSource(st)).size();
+        if (linked > 1) {
+            text(s, L(p, "Gemeinsam einstellen", "Set up together"), x, y, 168, 30, 14);
+            UILabel g1 = button(s, L(p, "an", "on"), x + 174, y, 67, 30, () -> { st.groupEdit = true; saveStation(st); showLight(s); });
+            UILabel g2 = button(s, L(p, "aus", "off"), x + 247, y, 67, 30, () -> { st.groupEdit = false; saveStation(st); showLight(s); });
+            g1.setFontSize(13);
+            g2.setFontSize(13);
+            highlight(g1, st.groupEdit);
+            highlight(g2, !st.groupEdit);
+            y += 34;
+            for (String l : new String[] { L(p, "An: Jede Änderung hier gilt für alle " + linked + " Strahler.", "On: every change here applies to all " + linked + " spotlights."),
+                    L(p, "Neigung nur bei gleicher Aufstellung.", "Tilt only for the same kind of mounting.") }) {
+                UILabel ah = text(s, l, x, y, w, 17, 12);
+                ah.setFontColor(0.63f, 0.65f, 0.69f, 1f);
+                y += 17;
+            }
+        }
+        y = section(s, L(p, "FÜR MICH", "FOR ME"), x, y + 20, w);
+        hint(s, L(p, "Blitzeffekte stellt jeder Spieler für sich unter „Meine Einstellungen“ ein.",
+                "Every player sets flash effects for themselves under \"My settings\"."), x, y - 4, w, 36);
+    }
+
+    /** Geaenderte Bewegung sofort zeigen (nicht erst beim naechsten Schlag). */
+    private void swingReset(Station st) {
+        for (ModelRuntime.Parts pr : st.parts.values()) {
+            if (pr.swingStep != Long.MIN_VALUE) pr.swingStep = Long.MIN_VALUE + 1;
+        }
+    }
+
+    private static final int[] GLOW_PRESETS = { -1, 0xFFFFFF, 0xFF2020, 0xFF8C00, 0xFFE000, 0x20FF40, 0x20E8FF, 0x3060FF, 0xFF30E0 };
+
+    /** Leuchtkugel: Farbe der Leuchtpunkte (Vorgaben + R/G/B) und Farbwechsel mit den Lichtern. */
+    private float glowRows(Session s, Station st, ModelData.MatAnim ga, float y) {
+        Player p = s.player;
+        float[] cur = glowRGB(st, ga, models.def(st.model));
+        int curRGB = (Math.round(cur[0] * 255) << 16) | (Math.round(cur[1] * 255) << 8) | Math.round(cur[2] * 255);
+        Runnable changed = () -> { st.glowKeys.clear(); saveStation(st); showLight(s); };
+        text(s, L(p, "Leuchtfarbe", "Glow colour"), 18, y, 130, 30, 14);
+        float bx = 150;
+        for (int k = 0; k < GLOW_PRESETS.length; k++) {
+            final int pc = GLOW_PRESETS[k];
+            float[] c = pc < 0 ? ga.colors[0] : new float[] { ((pc >> 16) & 255) / 255f, ((pc >> 8) & 255) / 255f, (pc & 255) / 255f };
+            boolean sel = pc < 0 ? st.glowColor < 0 : st.glowColor == pc;
+            UILabel b = button(s, sel ? "✓" : "", bx, y, 38, 30, () -> { st.glowColor = pc; changed.run(); });
+            b.setBackgroundColor(c[0], c[1], c[2], 1f);
+            b.setFontColor(0f, 0f, 0f, 1f);
+            b.setFontSize(16);
+            if (sel) b.setBorderColor(1f, 1f, 1f, 1f);
+            bx += 42;
+        }
+        y += 38;
+        text(s, "R / G / B", 18, y, 130, 30, 14);
+        String[] nm = { "R", "G", "B" };
+        for (int ch = 0; ch < 3; ch++) {
+            final int sh = 16 - 8 * ch;
+            float gx = 150 + ch * 128;
+            int val = (curRGB >> sh) & 255;
+            button(s, "−", gx, y, 30, 30, () -> { int v = Math.max(0, val - 15); st.glowColor = (curRGB & ~(255 << sh)) | (v << sh); changed.run(); });
+            UILabel vl = text(s, nm[ch] + " " + val, gx + 32, y, 56, 30, 13);
+            vl.setTextAlign(TextAnchor.MiddleCenter);
+            button(s, "+", gx + 90, y, 30, 30, () -> { int v = Math.min(255, val + 15); st.glowColor = (curRGB & ~(255 << sh)) | (v << sh); changed.run(); });
+        }
+        y += 38;
+        text(s, L(p, "Farbe wechselt mit Licht", "Colour follows lights"), 18, y, 270, 30, 14);
+        onOff(s, y, st.glowSync, v -> { st.glowSync = v; st.sparkBeat = -2; st.sparkAt = 0; changed.run(); });
+        y += 32;
+        UILabel gh = text(s, L(p, "Gilt für die Leuchtpunkte auf der Kugel. Mit Farbwechsel höchstens 1× pro Sekunde (je eine Zeile im Server-Log).",
+                "Applies to the glowing dots on the ball. With colour change at most once per second (one server log line each)."), 18, y, 860, 18, 12);
+        gh.setFontColor(0.63f, 0.65f, 0.69f, 1f);
+        return y + 26;
+    }
+
+    /** Schalter als zwei Knoepfe "an" / "aus": der aktive ist orange (wie bei allen Auswahlen). */
+    private void onOff(Session s, float y, boolean on, java.util.function.Consumer<Boolean> set) {
+        UILabel a = button(s, L(s.player, "an", "on"), 300, y, 112, 30, () -> set.accept(true));
+        UILabel b = button(s, L(s.player, "aus", "off"), 416, y, 112, 30, () -> set.accept(false));
+        a.setFontSize(13);
+        b.setFontSize(13);
+        highlight(a, on);
+        highlight(b, !on);
+    }
+
+    private void setPref(Player p, int level, int flashOff) {
+        lightPrefs.put(p.getUID(), new int[] { level, flashOff });
+        saveLightPrefs();
+        for (Station st : stations.values()) {                        // sofort neu senden
+            for (ModelRuntime.Parts pr : st.parts.values()) {
+                pr.discoBeat = -2;
+                pr.discoNext = 0;
+            }
+        }
+    }
+
+    /** Liste der Anlagen im Umkreis, an die die Kugel gekoppelt werden kann. */
+    private void showLink(Session s) {
+        Station st = stations.get(s.stationId);
+        Player p = s.player;
+        if (st == null || !canControl(p, st)) {
+            closeSession(s);
+            return;
+        }
+        s.mode = Mode.LINK;
+        float W = 640;
+        shell(s, L(p, "Mit Anlage koppeln", "Link to a station"), "light", () -> showLight(s));
+        List<Station> cand = new ArrayList<>();
+        for (Station o : stations.values()) {
+            if (o == st || o.linkedTo >= 0 || !canControl(p, o)) continue;
+            if (dist(st, o) <= linkRadius) cand.add(o);
+        }
+        cand.sort(Comparator.comparingDouble(o -> dist(st, o)));
+        UILabel info = text(s, L(p, "Anlagen bis " + Math.round(linkRadius) + " m, die du bedienen darfst. Die Kugel folgt dann Titel und Takt.",
+                "Stations within " + Math.round(linkRadius) + " m that you may operate. The ball then follows track and beat."), 18, 60, W - 36, 22, 12);
+        info.setFontColor(0.63f, 0.65f, 0.69f, 1f);
+        float y = 92;
+        if (cand.isEmpty()) {
+            text(s, L(p, "Keine passende Anlage in der Nähe.", "No suitable station nearby."), 18, y, W - 36, 32, 14);
+            return;
+        }
+        List<RowMaker> rows = new ArrayList<>();
+        for (Station o : cand) {
+            float d = dist(st, o);
+            Library.Track t = o.playing ? currentTrack(o) : null;
+            String state = t != null ? L(p, "läuft: ", "playing: ") + shorten(t.title, 28) : L(p, "gestoppt", "stopped");
+            String hear = d > fadeEnd(o) ? "  ·  " + L(p, "Ton hier nicht hörbar", "sound not audible here") : "";
+            boolean full = isSpot(st) && linkedSpots(o) >= MAX_SPOTS;
+            if (full) hear += "  ·  " + L(p, "voll (" + MAX_SPOTS + " Strahler)", "full (" + MAX_SPOTS + " spotlights)");
+            String line = modelLabel(p, o.model) + "  –  " + Math.round(d) + " m  –  " + state + hear;
+            rows.add((parent, rx, ry, rw) -> button(s, parent, line, rx, ry, rw - 6, 34, full ? null : () -> {
+                Station tgt = stations.get(o.id);
+                if (tgt == null || !canControl(p, tgt) || dist(st, tgt) > linkRadius) return;
+                if (isSpot(st) && linkedSpots(tgt) >= MAX_SPOTS) return;
+                if (isSpot(st)) adoptShow(st, tgt);
+                st.linkedTo = tgt.id;
+                stopAllSounds(st);
+                saveStation(st);
+                log(p.getName() + ": Discokugel #" + st.id + " mit Anlage #" + tgt.id + " (" + tgt.model + ") gekoppelt.");
+                showLight(s);
+            }).setFontSize(13));
+        }
+        listBox(s, "link", rows, 18, y, 700, PH - 110 - y, 40);
     }
 
     // ------------------------------------------------------------------ Oberflaeche (/music)
 
-    private enum Mode { MENU, EDIT, MUSIC, SETTINGS, CONSENT, PLAYER, MANAGE }
+    private enum Mode { MENU, EDIT, ME, CONSENT, PLAYER, MANAGE, LIGHT, LINK, RADIO, ADMIN, RADIO_ADD, MP3_OK, RADIO_ACK }
 
     private static final class Session {
         boolean escBlocked;                                   // ESC fuer das Spiel gesperrt, solange ein Fenster offen ist
@@ -2578,8 +3738,8 @@ public class MusicPlugin extends Plugin implements Listener {
         int stationId = -1;       // Player-Fenster: welche Anlage
         PlayerView view;
         final Map<String, Integer> listPage = new HashMap<>();
-        int page, setPage, musicPage;
-        int confirm = -1;
+        UILabel miniTitle, miniPlay;        // kleiner Player links im Menue (alle Seiten ausser Musik / Internetradio)
+        String miniShown;
         String confirmKey;
         // Editor
         Station draft;
@@ -2592,6 +3752,17 @@ public class MusicPlugin extends Plugin implements Listener {
         UILabel posLabel;
         Runnable afterConsent;   // was nach der Bestaetigung geoeffnet wird
         int backToManage = -1;   // aus "Verwaltung der Anlage" geoeffnet: Zurueck/Abbrechen fuehrt dorthin
+        // Internetradio / Admin
+        boolean ticked;                     // Haekchen der Bestaetigung gesetzt
+        boolean confirmSw;                  // Rueckfrage "serverweit abspielen" offen
+        String lightSig;                    // Lichtshow-Seite: zuletzt gezeigte Einstellungen des Strahlers
+        boolean radioView;                  // Player-Fenster zeigt die Senderliste statt Playlists/Titel
+        Runnable afterRadioAck;             // nach dem Radio-Hinweis zurueck (z. B. ins Player-Fenster)
+        net.risingworld.api.ui.UITextField nameField, urlField;
+        String radioName = "", radioUrl = "";
+        Radio.Check check;                  // Ergebnis des Sendertests
+        boolean testing;
+        Runnable afterApprove;              // nach der MP3-Freigabe
 
         Session(Player p) {
             player = p;
@@ -2616,6 +3787,9 @@ public class MusicPlugin extends Plugin implements Listener {
         s.oy = 0;
         s.actions.clear();
         s.evActions.clear();
+        s.miniTitle = null;
+        s.miniPlay = null;
+        s.miniShown = null;
         s.panel = panel;
         s.player.addUIElement(panel);
         if (!s.escBlocked) {
@@ -2630,22 +3804,175 @@ public class MusicPlugin extends Plugin implements Listener {
         }
     }
 
+    /** Rueckfrage-Fenster ohne Menue (Bestaetigungen): Titel, "X", Inhalt (cw breit) mittig, Fusszeile. */
+    private void frame(Session s, String title, float cw, Runnable close) {
+        frame(s, title, cw, DH, close);
+    }
+
+    private void frame(Session s, String title, float cw, float h, Runnable close) {
+        swapPanel(s, newPanel(DW, h));
+        UILabel head = text(s, "<color=#D9BF8C><size=20><b>" + esc(title) + "</b></size></color>", 18, 10, 700, 32, 13);
+        head.setRichTextEnabled(true);
+        UILabel x = button(s, "X", DW - 60, 12, 42, 30, close != null ? close : () -> closeSession(s));
+        danger(x);
+        text(s, "", 14, 50, DW - 28, 1, 1).setBackgroundColor(0.24f, 0.25f, 0.28f, 1f);
+        decorate(s, DW, h);
+        s.ox = Math.max(0, (DW - cw) / 2);
+        s.oy = 10;
+    }
+
     /**
-     * Einheitliches Fenster in der Groesse des Player-Fensters: Titel links oben, "Zurueck" (optional) und "X"
-     * immer an derselben Stelle, Fusszeile. Der Inhalt (cw breit) wird mittig darunter gesetzt.
+     * Das Hauptfenster: links das feste Menue, rechts der Inhalt der Seite. Danach gelten alle Koordinaten ab der
+     * linken oberen Ecke des Inhalts (CW breit). back: nur bei Unterseiten ein Knopf "Zurueck".
      */
-    private void frame(Session s, String title, float cw, Runnable back, Runnable close) {
+    private void shell(Session s, String title, String active, Runnable back) {
         swapPanel(s, newPanel(PW, PH));
+        buildNav(s, active);
+        s.ox = NAV;
         UILabel head = text(s, "<color=#D9BF8C><size=20><b>" + esc(title) + "</b></size></color>", 18, 10, 560, 32, 13);
         head.setRichTextEnabled(true);
-        if (back != null) button(s, L(s, "Zurück", "Back"), PW - 170, 12, 100, 30, back);
-        UILabel x = button(s, "X", PW - 60, 12, 42, 30, close != null ? close : () -> closeSession(s));
+        UILabel x = button(s, "X", CW - 60, 12, 42, 30, () -> closeSession(s));
         danger(x);
-        UILabel line = text(s, "", 14, 50, PW - 28, 1, 1);
-        line.setBackgroundColor(0.24f, 0.25f, 0.28f, 1f);
-        decorate(s, PW, PH);
-        s.ox = Math.max(0, (PW - cw) / 2);
+        if (back != null) button(s, L(s, "Zurück", "Back"), CW - 170, 12, 100, 30, back);
+        text(s, "", 14, 50, CW - 28, 1, 1).setBackgroundColor(0.24f, 0.25f, 0.28f, 1f);
         s.oy = 10;
+    }
+
+    /** Die Anlage, fuer die das Menue gilt: die gewaehlte, sonst die zuletzt bediente, sonst die naechste. */
+    private Station navStation(Session s) {
+        Player p = s.player;
+        Station st = stations.get(s.stationId);
+        if (st != null && (canControl(p, st) || isDisco(st))) return st;
+        Integer lp = lastPlayer.get(p.getDbID());
+        st = lp == null ? null : stations.get(lp);
+        if (st == null || !canControl(p, st)) {
+            st = null;
+            for (Station o : byDistance(p)) if (canControl(p, o)) { st = o; break; }
+        }
+        s.stationId = st == null ? -1 : st.id;
+        return st;
+    }
+
+    private static float distTo(float[] pos, Station st) {
+        float dx = st.x - pos[0], dy = st.y - pos[1], dz = st.z - pos[2];
+        return (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
+    }
+
+    /** Alle Anlagen, naechste zuerst. */
+    private List<Station> byDistance(Player p) {
+        Vector3f v = p.getPosition();
+        float[] pos = { v.x, v.y, v.z };
+        List<Station> l = new ArrayList<>(stations.values());
+        l.sort(Comparator.comparingDouble(o -> distTo(pos, o)));
+        return l;
+    }
+
+    private void buildNav(Session s, String active) {
+        Player p = s.player;
+        Station st = navStation(s);
+        text(s, "", 2, 2, NAV - 3, PH - 4, 1).setBackgroundColor(0.055f, 0.063f, 0.086f, 1f);
+        text(s, "", NAV - 1, 2, 1, PH - 4, 1).setBackgroundColor(0.24f, 0.25f, 0.28f, 1f);
+        UILabel name = text(s, "<b>" + esc(st == null ? L(p, "Keine Anlage", "No station") : shorten(modelLabel(p, st.model), 21)) + "</b>", 14, 8, NAV - 26, 26, 16);
+        name.setRichTextEnabled(true);
+        name.setFontColor(0.85f, 0.75f, 0.55f, 1f);
+        text(s, st == null ? L(p, "Stelle zuerst eine auf.", "Place one first.") : shorten(st.ownerName, 14) + "  ·  Radius " + Math.round(st.radius) + " m",
+                14, 34, NAV - 26, 18, 12).setFontColor(0.63f, 0.65f, 0.69f, 1f);
+        boolean ctl = st != null && canControl(p, st);
+        float y = 62;
+        text(s, L(p, "DIESE ANLAGE", "THIS STATION"), 14, y, NAV - 26, 18, 12).setFontColor(0.63f, 0.65f, 0.69f, 1f);
+        y += 22;
+        y = navItem(s, L(p, "Musik (MP3)", "Music (MP3)"), y, active.equals("mp3"), !ctl ? null : x -> { x.radioView = false; showPlayer(x); });
+        y = navItem(s, L(p, "Internetradio", "Internet radio"), y, active.equals("radio"), !ctl ? null : x -> { x.radioView = true; showPlayer(x); });
+        y = navItem(s, L(p, "Lichtshow", "Light show"), y, active.equals("light"), !ctl || !isDisco(st) ? null : this::showLight);
+        if (canUse(p) || (st != null && isOwnerOrAdmin(p, st))) {
+            y = navItem(s, L(p, "Anlage einstellen", "Station settings"), y, active.equals("manage"),
+                    st == null || !isOwnerOrAdmin(p, st) ? null : this::showManage);
+        }
+        y += 10;
+        text(s, L(p, "ALLGEMEIN", "GENERAL"), 14, y, NAV - 26, 18, 12).setFontColor(0.63f, 0.65f, 0.69f, 1f);
+        y += 22;
+        if (canUse(p)) {
+            y = navItem(s, p.isAdmin() ? L(p, "Alle Anlagen", "All stations") : L(p, "Meine Anlagen", "My stations"), y, active.equals("menu"), this::showMenu);
+            y = navItem(s, L(p, "Neue Anlage", "New station"), y, false,
+                    !p.isAdmin() && countOwned(p.getUID()) >= maxPerPlayer ? null : x -> { x.backToManage = -1; showEditor(x, null); });
+        }
+        y = navItem(s, L(p, "Meine Einstellungen", "My settings"), y, active.equals("me"), this::showMe);
+        if (p.isAdmin()) navItem(s, "Admin", y, active.equals("admin"), this::showAdmin);
+        Station ps = ctl ? playerStation(s) : null;
+        if (ps != null && !active.equals("mp3") && !active.equals("radio")) buildMini(s, ps);
+        addFlag(s, false, 14, PH - 30);
+        addFlag(s, true, 50, PH - 30);
+        UILabel c = text(s, "by SUF ツ  v" + VERSION, NAV - 126, PH - 28, 114, 16, 11);
+        c.setTextAlign(TextAnchor.MiddleRight);
+        c.setFontColor(0.55f, 0.58f, 0.65f, 0.85f);
+    }
+
+    /** Menuepunkt links; action == null: ausgegraut. */
+    private float navItem(Session s, String label, float y, boolean on, java.util.function.Consumer<Session> action) {
+        Player p = s.player;
+        int sid = s.stationId;
+        Runnable run = action == null ? null : () -> {
+            s.confirmKey = null;
+            s.confirmSw = false;
+            if (!hasConsent(p)) {                                    // Spieler-Bestaetigung eingeschaltet und noch offen
+                askConsent(p, () -> { Session n = openSession(p); n.stationId = sid; action.accept(n); });
+                return;
+            }
+            action.accept(s);
+        };
+        UILabel b = button(s, "", 12, y, NAV - 25, 36, run);
+        UILabel l = child(s, b, label, 12, 0, NAV - 40, 36, 14);
+        if (run == null) {
+            b.setBackgroundColor(0.1f, 0.1f, 0.115f, 1f);
+            b.setBorderColor(0.2f, 0.19f, 0.18f, 1f);
+            l.setFontColor(0.42f, 0.43f, 0.46f, 1f);
+            l.setClickable(false);
+        } else {
+            s.actions.put(l.getID(), s.actions.get(b.getID()));
+            highlight(b, on);
+        }
+        return y + 41;
+    }
+
+    private void buildMini(Session s, Station ps) {
+        Player p = s.player;
+        float y = PH - 164;
+        UILabel box = text(s, "", 12, y, NAV - 25, 124, 1);
+        box.setBackgroundColor(0.10f, 0.114f, 0.15f, 1f);
+        box.setBorder(1);
+        box.setBorderColor(0.24f, 0.25f, 0.28f, 1f);
+        text(s, L(p, "JETZT LÄUFT", "NOW PLAYING"), 22, y + 6, NAV - 46, 16, 12).setFontColor(0.85f, 0.75f, 0.55f, 1f);
+        s.miniTitle = text(s, "", 22, y + 25, NAV - 46, 50, 12);
+        s.miniTitle.setTextWrap(true);
+        float bw = 53;
+        iconButton(s, "prev", "|<", 20, y + 82, bw, 34, () -> { advance(ps, -1, false); syncPlayers(ps); updateMini(s); });
+        s.miniPlay = iconButton(s, "play", ">", 20 + bw + 6, y + 82, bw, 34, () -> {
+            if (ps.playing) {
+                stopFading(ps);
+                pause(ps);
+            } else {
+                play(ps);
+            }
+            syncPlayers(ps);
+            updateMini(s);
+        });
+        iconButton(s, "next", ">|", 20 + 2 * (bw + 6), y + 82, bw, 34, () -> { advance(ps, 1, false); syncPlayers(ps); updateMini(s); });
+        updateMini(s);
+    }
+
+    private void updateMini(Session s) {
+        if (s.miniTitle == null) return;
+        Station ps = playerStation(s);
+        if (ps == null) return;
+        Library.Track t = currentTrack(ps);
+        Radio.Sender rs = t != null && t.url != null ? radios.byKey(t.key) : null;
+        String title = t == null ? "–" : shorten(rs != null && !rs.nowTitle.isEmpty() ? t.title + " · " + rs.nowTitle : full(t), 44);
+        String sig = ps.playing + "|" + title;
+        if (sig.equals(s.miniShown)) return;
+        s.miniShown = sig;
+        s.miniTitle.setText(title);
+        setIcon(s.miniPlay, ps.playing ? "pause" : "play", ps.playing ? "||" : ">");
+        highlight(s.miniPlay, ps.playing);
     }
 
     private UILabel text(Session s, String t, float x, float y, float w, float h, float size) {
@@ -2754,7 +4081,7 @@ public class MusicPlugin extends Plugin implements Listener {
     private void decorate(Session s, float w, float h) {
         addFlag(s, false, 10, h - 26);
         addFlag(s, true, 46, h - 26);
-        UILabel c = text(s, "by SUF ツ  v" + VERSION, w - 140, h - 22, 130, 16, 9);
+        UILabel c = text(s, "by SUF ツ  v" + VERSION, w - 140, h - 22, 130, 16, 11);
         c.setTextAlign(TextAnchor.MiddleRight);
         c.setFontColor(0.55f, 0.58f, 0.65f, 0.85f);
     }
@@ -2780,11 +4107,17 @@ public class MusicPlugin extends Plugin implements Listener {
     private void refresh(Session s) {
         switch (s.mode) {
             case EDIT: buildEditorUI(s); break;
-            case MUSIC: showMusic(s); break;
-            case SETTINGS: showSettings(s); break;
+            case ME: showMe(s); break;
             case CONSENT: showConsent(s); break;
             case PLAYER: showPlayer(s); break;
             case MANAGE: showManage(s); break;
+            case LIGHT: showLight(s); break;
+            case LINK: showLink(s); break;
+            case RADIO: showRadio(s); break;
+            case ADMIN: showAdmin(s); break;
+            case RADIO_ADD: showRadioAdd(s); break;
+            case MP3_OK: showMp3Approve(s, s.afterApprove); break;
+            case RADIO_ACK: showRadioAck(s); break;
             default: showMenu(s); break;
         }
     }
@@ -2849,53 +4182,76 @@ public class MusicPlugin extends Plugin implements Listener {
 
     private void showMenu(Session s) {
         leaveEditor(s);
-        s.mode = Mode.MENU;
         Player p = s.player;
+        if (!canUse(p)) {
+            closeSession(s);
+            return;
+        }
+        s.mode = Mode.MENU;
+        s.backToManage = -1;
         boolean admin = p.isAdmin();
-        List<Station> list = new ArrayList<>();
-        for (Station st : stations.values()) if (isOwnerOrAdmin(p, st)) list.add(st);
-        list.sort(Comparator.comparingInt(st -> st.id));
-        int pages = Math.max(1, (list.size() + PAGE - 1) / PAGE);
-        s.page = Math.max(0, Math.min(s.page, pages - 1));
-        frame(s, L(s, "Musikanlagen", "Music stations"), 520, s.backToManage >= 0 ? () -> back(s) : null, null);
-        text(s, admin ? L(s, "Admin-Ansicht: alle Anlagen (" + stations.size() + ")", "Admin view: all stations (" + stations.size() + ")")
-                : L(s, "Deine Anlagen: " + countOwned(p.getUID()) + " von " + maxPerPlayer, "Your stations: " + countOwned(p.getUID()) + " of " + maxPerPlayer),
-                10, 40, 500, 22, 13);
+        Station cur = navStation(s);
+        shell(s, admin ? L(s, "Alle Anlagen", "All stations") : L(s, "Meine Anlagen", "My stations"), "menu", null);
+        List<Station> list = byDistance(p);
+        list.removeIf(st -> !isOwnerOrAdmin(p, st));
         boolean canCreate = admin || countOwned(p.getUID()) < maxPerPlayer;
-        button(s, canCreate ? L(s, "Neue Anlage", "New station") : L(s, "Limit erreicht", "Limit reached"), 10, 68, 160, 30,
-                canCreate ? () -> showEditor(s, null) : null);
-        button(s, L(s, "Musik", "Music"), 180, 68, 160, 30, () -> { s.confirm = -1; showMusic(s); });
-        if (admin) button(s, L(s, "Einstellungen", "Settings"), 350, 68, 160, 30, () -> { s.confirm = -1; showSettings(s); });
-        if (list.isEmpty()) text(s, L(s, "Noch keine Anlage aufgestellt.", "No station placed yet."), 10, 112, 500, 26, 14);
-        for (int i = s.page * PAGE; i < Math.min(list.size(), s.page * PAGE + PAGE); i++) {
-            Station st = list.get(i);
-            float y = 110 + (i - s.page * PAGE) * 54;
-            Library.Track t = st.playing ? currentTrack(st) : null;
-            text(s, "#" + st.id + "  " + modelLabel(p, st.model) + (st.shared ? L(s, "  (freigegeben)", "  (shared)") : ""), 10, y, 330, 22, 14);
-            text(s, shorten(st.ownerName, 14) + "  |  X " + Math.round(st.x) + " Y " + Math.round(st.y) + " Z " + Math.round(st.z)
-                    + "  |  " + (t != null ? "♪ " + shorten(t.title, 18) : L(s, "aus", "off")), 10, y + 22, 340, 20, 11);
-            button(s, L(s, "Bearbeiten", "Edit"), 356, y + 6, 80, 34, () -> showEditor(s, st));
-            boolean c = s.confirm == st.id;
-            UILabel del = button(s, c ? L(s, "Sicher?", "Sure?") : L(s, "Löschen", "Delete"), 440, y + 6, 70, 34, () -> {
-                if (s.confirm == st.id) {
-                    deleteStation(st);
-                    s.confirm = -1;
-                } else {
-                    s.confirm = st.id;
-                }
-                showMenu(s);
+        text(s, admin ? L(s, list.size() + " Anlagen, nächste zuerst", list.size() + " stations, nearest first")
+                : L(s, "Deine Anlagen: " + list.size() + " von " + maxPerPlayer + (canCreate ? "" : "  ·  Limit erreicht"),
+                        "Your stations: " + list.size() + " of " + maxPerPlayer + (canCreate ? "" : "  ·  limit reached")), 18, 50, 560, 30, 13)
+                .setFontColor(0.63f, 0.65f, 0.69f, 1f);
+        if (list.isEmpty()) {
+            text(s, L(s, "Noch keine Anlage aufgestellt.", "No station placed yet."), 18, 92, 500, 26, 14);
+            UILabel nb = button(s, L(s, "Jetzt eine aufstellen", "Place one now"), 18, 128, 240, 36, canCreate ? () -> showEditor(s, null) : null);
+            highlight(nb, canCreate);
+            return;
+        }
+        Vector3f v = p.getPosition();
+        float[] pos = { v.x, v.y, v.z };
+        List<RowMaker> rows = new ArrayList<>();
+        for (Station st : list) {
+            rows.add((parent, rx, ry, w) -> {
+                UILabel row = listRow(s, parent, rx, ry, w - 6, 50);
+                boolean sel = st == cur;
+                row.setBackgroundColor(sel ? 0.27f : 0.086f, sel ? 0.19f : 0.098f, sel ? 0.08f : 0.13f, 1f);
+                Station src = st.linkedTo >= 0 ? stations.get(st.linkedTo) : null;
+                Library.Track t = src == null && st.playing ? currentTrack(st) : null;
+                String state = src != null ? L(p, "gekoppelt mit #", "linked to #") + src.id + " " + modelLabel(p, src.model)
+                        : t != null ? L(p, "spielt: ", "playing: ") + shorten(t.title, 30) : L(p, "aus", "off");
+                child(s, row, "#" + st.id + "  " + modelLabel(p, st.model) + (st.shared ? L(p, "  (für alle)", "  (shared)") : ""), 12, 3, w - 380, 24, 14).setClickable(false);
+                UILabel l2 = child(s, row, Math.round(distTo(pos, st)) + " m  ·  " + shorten(st.ownerName, 14) + "  ·  " + state, 12, 26, w - 380, 18, 12);
+                l2.setClickable(false);
+                l2.setFontColor(0.63f, 0.65f, 0.69f, 1f);
+                float bx = w - 352;
+                button(s, row, L(p, "Bedienen", "Operate"), bx, 9, 108, 32, () -> {
+                    if (!stations.containsKey(st.id)) return;
+                    s.stationId = st.id;
+                    Station o = playerStation(s);
+                    s.radioView = o != null && Radio.isRadio(o.trackKey);
+                    showPlayer(s);
+                }).setFontSize(13);
+                button(s, row, L(p, "Verschieben", "Move"), bx + 113, 9, 112, 32, () -> {
+                    if (!stations.containsKey(st.id)) return;
+                    s.stationId = st.id;
+                    editStation(s, st);
+                }).setFontSize(13);
+                UILabel[] del = new UILabel[1];
+                boolean[] asked = new boolean[1];
+                del[0] = button(s, row, L(p, "Löschen", "Delete"), bx + 230, 9, 108, 32, () -> {
+                    if (!asked[0]) {                                  // Rueckfrage im Knopf selbst: die Liste behaelt ihre Scrollposition
+                        asked[0] = true;
+                        del[0].setText(L(p, "Sicher?", "Sure?"));
+                        danger(del[0]);
+                        return;
+                    }
+                    if (stations.get(st.id) == st) deleteStation(st);
+                    showMenu(s);
+                });
+                del[0].setFontSize(13);
             });
-            if (c) danger(del);
         }
-        if (pages > 1) {
-            button(s, "<", 10, 440, 60, 28, s.page > 0 ? () -> { s.page--; showMenu(s); } : null);
-            UILabel pl = text(s, L(s, "Seite ", "Page ") + (s.page + 1) + " / " + pages, 80, 440, 360, 28, 13);
-            pl.setTextAlign(TextAnchor.MiddleCenter);
-            button(s, ">", 450, 440, 60, 28, s.page < pages - 1 ? () -> { s.page++; showMenu(s); } : null);
-        }
-        UILabel hint = text(s, L(s, "Bedienen: Anlage anschauen und F drücken.", "Operate: look at a station and press F."), 10, 472, 500, 20, 12);
-        hint.setFontColor(0.85f, 0.75f, 0.55f, 1f);
+        listBox(s, "stations", rows, 16, 86, CW - 32, PH - 118, 54);
     }
+
 
     private void deleteStation(Station st) {
         stopFading(st);
@@ -2912,8 +4268,12 @@ public class MusicPlugin extends Plugin implements Listener {
 
     private void showEditor(Session s, Station existing) {
         leaveEditor(s);
-        s.mode = Mode.EDIT;
         Player p = s.player;
+        if (existing == null && !canUse(p)) {
+            closeSession(s);
+            return;
+        }
+        s.mode = Mode.EDIT;
         List<String> names = models.names();
         if (names.isEmpty()) {
             p.sendTextMessage(L(s, "Keine Modelle im Ordner models gefunden.", "No models found in the models folder."));
@@ -2928,6 +4288,8 @@ public class MusicPlugin extends Plugin implements Listener {
             d.ownerName = p.getName();
             d.radius = Math.min(maxRadius, defaultRadius);
             d.scale = scaleFor(d.model);
+            ModelRuntime.Def nd = models.def(d.model);
+            if (nd != null) d.tilt = nd.data.defaultTilt;
             d.volume = defaultVolume;
             placeInFront(p, d);
         } else {
@@ -2985,9 +4347,37 @@ public class MusicPlugin extends Plugin implements Listener {
                         return;
                     }
                     float dx = hx - pp.x, dz = hz - pp.z;
-                    if (dx * dx + dz * dz < 1f) return;            // zu nah (schaut auf die eigenen Fuesse)
+                    boolean ceil = def != null && (def.data.ceiling || def.data.ceilingVariant != null) && ny < -0.5f;   // Decke direkt ueber einem ist erlaubt
+                    if (!ceil && dx * dx + dz * dz < 1f) return;   // zu nah (schaut auf die eigenen Fuesse)
                     d.x = hx;
                     d.y = hy + (wall ? -def.data.min[1] * d.scale : 0f);   // Wandgeraet auf dem Boden: aufrecht hinstellen
+                    // Strahler: an der Decke automatisch die haengende Variante, auf dem Boden die stehende
+                    ModelRuntime.Def vdef = def;
+                    ModelRuntime.Def baseDef = def != null && def.data.floorVariant != null ? models.def(def.data.floorVariant) : def;
+                    if (baseDef != null && (baseDef.data.ceilingVariant != null || baseDef.data.wallVariant != null)) {
+                        float hl0 = (float) Math.sqrt(nx * nx + nz * nz);
+                        String want = ny < -0.5f ? baseDef.data.ceilingVariant           // Decke
+                                : hl0 > 0.7f ? baseDef.data.wallVariant                    // Wand
+                                : baseDef.name;                                            // Boden
+                        ModelRuntime.Def wd = want == null ? null : models.def(want);
+                        if (wd != null) vdef = wd;
+                    }
+                    if (vdef != def) {
+                        d.model = vdef.name;
+                        d.tilt = vdef.data.defaultTilt;
+                        d.y = hy;
+                        d.x = hx;
+                        d.z = hz;
+                        buildPreview(s);
+                        updatePreview(s);
+                        buildEditorUI(s);
+                        placeAtCrosshair(s);                 // mit der neuen Bauform richtig ansetzen (Wand: Rueckseite an die Wand)
+                        return;
+                    }
+                    if (def != null && def.data.ceiling) {
+                        // Deckengeraet: an der Decke haengen; auf dem Boden/einer Flaeche aufrecht hinstellen (haengt nach unten)
+                        d.y = ny < -0.5f ? hy : hy - def.data.min[1] * d.scale;
+                    }
                     d.z = hz;
                     d.yaw = (float) Math.toDegrees(Math.atan2(pp.x - d.x, pp.z - d.z));
                     updatePreview(s);
@@ -3027,7 +4417,7 @@ public class MusicPlugin extends Plugin implements Listener {
         ModelRuntime.Def def = models.def(s.draft.model);
         if (def == null) return;
         s.preview = models.build(s.draft, def);
-        for (GameObject go : s.preview.all()) s.player.addGameObject(go);
+        for (GameObject go : s.preview.roots()) s.player.addGameObject(go);
     }
 
     private void removePreview(Session s) {
@@ -3057,8 +4447,10 @@ public class MusicPlugin extends Plugin implements Listener {
     private void buildEditorUI(Session s) {
         Station d = s.draft;
         Player p = s.player;
-        float W = 440, H = 600;
-        swapPanel(s, newPanel(W, H));
+        float W = 440, H = 526;
+        UILabel ep = newPanel(W, H);
+        ep.setBackgroundColor(0.08f, 0.09f, 0.12f, 0.65f);           // durchsichtiger: dahinter liegt die Vorschau in der Welt
+        swapPanel(s, ep);
         text(s, s.original == null ? L(s, "Neue Anlage aufstellen", "Place new station") : L(s, "Anlage #" + d.id + " bearbeiten", "Edit station #" + d.id),
                 10, 8, 400, 26, 17);
         float y = 44;
@@ -3137,8 +4529,10 @@ public class MusicPlugin extends Plugin implements Listener {
     }
 
     private void changeModel(Session s, int dir) {
-        List<String> names = models.names();
-        int i = Math.max(0, names.indexOf(s.draft.model));
+        List<String> names = models.selectable();
+        ModelRuntime.Def cur = models.def(s.draft.model);
+        String curName = cur != null && cur.data.hidden && cur.data.floorVariant != null ? cur.data.floorVariant : s.draft.model;
+        int i = Math.max(0, names.indexOf(curName));
         for (int k = 0; k < names.size(); k++) {
             i = (i + dir + names.size()) % names.size();
             if (models.def(names.get(i)) != null) break;
@@ -3147,9 +4541,12 @@ public class MusicPlugin extends Plugin implements Listener {
         s.draft.model = names.get(i);
         s.draft.scale = scaleFor(s.draft.model);
         ModelRuntime.Def after = models.def(s.draft.model);
+        if (after != null) s.draft.tilt = after.data.defaultTilt;
         buildPreview(s);
         buildEditorUI(s);
-        if (before != null && after != null && before.data.wall != after.data.wall) placeAtCrosshair(s);   // Wand <-> Boden
+        // Wand <-> Boden; Strahler: aus beiden Richtungen gleich ans Fadenkreuz (waehlt dort Boden, Wand oder Decke)
+        boolean mounts = after != null && (after.data.wallVariant != null || after.data.ceilingVariant != null);
+        if (before != null && after != null && (before.data.wall != after.data.wall || before.data.hidden || mounts)) placeAtCrosshair(s);
     }
 
     private static boolean isMoveKey(Key k) {
@@ -3193,6 +4590,7 @@ public class MusicPlugin extends Plugin implements Listener {
             Station st = d.copy();
             st.id = nextId++;
             stations.put(st.id, st);
+            s.stationId = st.id;                                    // das Menue links gilt jetzt fuer die neue Anlage
             saveStation(st);
             saveSettings();
             log(p.getName() + " hat Anlage #" + st.id + " (" + st.model + ") aufgestellt.");
@@ -3239,50 +4637,23 @@ public class MusicPlugin extends Plugin implements Listener {
         s.posLabel = null;
     }
 
-    // ---------------- Meine Musik
-
-
-    // ---------------- Musik (Titelliste; der Admin legt MP3s von Hand in den Ordner)
-
-    private void showMusic(Session s) {
-        leaveEditor(s);
-        s.mode = Mode.MUSIC;
-        Player p = s.player;
-        List<Library.Track> all = lib.all;
-        float W = 520, H = 600;
-        frame(s, L(s, "Musik", "Music"), W, () -> showMenu(s), null);
-        text(s, L(s, all.size() + " Titel, auf allen Anlagen verfügbar", all.size() + " tracks, available on all stations"), 10, 40, 500, 22, 13);
-        UILabel info = text(s, p.isAdmin()
-                ? L(s, "Neue Musik: MP3-Dateien (mit Lizenz!) in den Ordner Plugins/Musik/music legen und dann \"Neu einlesen\" drücken. Freie Musik z. B.: " + PIXABAY,
-                    "New music: put MP3 files (with licence!) into Plugins/Musik/music and press \"Rescan\". Free music e.g.: " + PIXABAY)
-                : L(s, "Die Musik wird vom Admin bereitgestellt. Hat er neue Titel abgelegt, drücke \"Neu einlesen\".",
-                    "The music is provided by the admin. If he added new tracks, press \"Rescan\"."), 10, 64, 500, 44, 12);
-        info.setTextWrap(true);
-        info.setFontColor(1f, 0.82f, 0.45f, 1f);
-        float y0 = 114;
-        button(s, L(s, "Neu einlesen", "Rescan"), 10, 114, 500, 30, () -> { rescanMusic(p); showMusic(s); });
-        y0 = 154;
-        int per = 8;
-        int pages = Math.max(1, (all.size() + per - 1) / per);
-        s.musicPage = Math.max(0, Math.min(s.musicPage, pages - 1));
-        if (all.isEmpty()) text(s, L(s, "Keine Musik vorhanden.", "No music available."), 10, y0, 500, 26, 14);
-        for (int i = s.musicPage * per; i < Math.min(all.size(), s.musicPage * per + per); i++) {
-            Library.Track t = all.get(i);
-            float y = y0 + (i - s.musicPage * per) * 40;
-            text(s, shorten(full(t), 56), 10, y, 500, 22, 14);
-            UILabel d = text(s, Mp3Info.format(t.durationMs) + "   " + t.file.getName(), 10, y + 20, 500, 16, 10);
-            d.setFontColor(0.7f, 0.7f, 0.75f, 1f);
-        }
-        if (pages > 1) {
-            button(s, "<", 10, H - 70, 60, 28, s.musicPage > 0 ? () -> { s.musicPage--; showMusic(s); } : null);
-            UILabel pl = text(s, (s.musicPage + 1) + " / " + pages, 80, H - 70, 360, 28, 13);
-            pl.setTextAlign(TextAnchor.MiddleCenter);
-            button(s, ">", 450, H - 70, 60, 28, s.musicPage < pages - 1 ? () -> { s.musicPage++; showMusic(s); } : null);
-        }
-    }
+    // ---------------- Musik neu einlesen (der Admin legt MP3s von Hand in den Ordner)
 
     /** Ordner music neu einlesen (Admin). Anlagen mit entferntem Titel springen auf den naechsten. */
     private long lastRescan;
+
+    /** Knopf "Musik neu einlesen": danach muss der Admin nur neue Titel bestaetigen. */
+    private void rescanFrom(Session s, Runnable back) {
+        rescanMusic(s.player);
+        for (Session x : new ArrayList<>(sessions.values())) if (x != s && x.mode == Mode.PLAYER) showPlayer(x);
+        if (s.player.isAdmin() && mp3Approved() && !lib.held.isEmpty()) {
+            heldAsked.add(s.player.getDbID());
+            s.ticked = false;
+            showMp3Approve(s, back);
+        } else {
+            back.run();
+        }
+    }
 
     private void rescanMusic(Player p) {
         long now = System.currentTimeMillis();
@@ -3293,9 +4664,12 @@ public class MusicPlugin extends Plugin implements Listener {
         }
         lastRescan = now;
         Set<String> before = new HashSet<>(lib.tracks.keySet());
+        for (Library.Track t : lib.held) before.add(t.key);
         lib.scan();
+        Set<String> after = new HashSet<>(lib.tracks.keySet());
+        for (Library.Track t : lib.held) after.add(t.key);
         for (Station st : stations.values()) {
-            if (!st.trackKey.isEmpty() && !lib.tracks.containsKey(st.trackKey)) {
+            if (!st.trackKey.isEmpty() && !Radio.isRadio(st.trackKey) && !lib.tracks.containsKey(st.trackKey)) {   // Radio bleibt
                 stopAllSounds(st);
                 st.trackKey = "";
                 st.elapsedMs = 0;
@@ -3303,83 +4677,23 @@ public class MusicPlugin extends Plugin implements Listener {
             }
         }
         int added = 0;
-        for (String k : lib.tracks.keySet()) if (!before.contains(k)) added++;
+        for (String k : after) if (!before.contains(k)) added++;
+        if (added > 0) heldAsked.clear();
         int removed = 0;
-        for (String k : before) if (!lib.tracks.containsKey(k)) removed++;
+        for (String k : before) if (!after.contains(k)) removed++;
         p.sendTextMessage(L(p, "Musik neu eingelesen: " + lib.tracks.size() + " Titel (" + added + " neu, " + removed + " entfernt).",
                 "Music rescanned: " + lib.tracks.size() + " tracks (" + added + " new, " + removed + " removed)."));
+        if (!lib.held.isEmpty() && !p.isAdmin()) p.sendTextMessage(L(p, lib.held.size() + " neue(r) Titel warten noch auf die Freigabe durch einen Admin.",
+                lib.held.size() + " new track(s) are waiting for approval by an admin."));
         log(p.getName() + " hat die Musik neu eingelesen: " + lib.tracks.size() + " Titel.");
     }
 
-    // ---------------- Admin: Einstellungen
-
-    private void showSettings(Session s) {
-        leaveEditor(s);
-        s.mode = Mode.SETTINGS;
-        if (!s.player.isAdmin()) {
-            showMenu(s);
-            return;
-        }
-        float W = 480, H = 620;
-        frame(s, L(s, "Einstellungen (Admin)", "Settings (admin)"), W, () -> back(s), null);
-        float y = 44;
-        y = setRow(s, y, L(s, "Max. Anlagen pro Spieler", "Max. stations per player"), String.valueOf(maxPerPlayer),
-                () -> maxPerPlayer = Math.max(1, maxPerPlayer - 1), () -> maxPerPlayer = Math.min(MAX_PER_PLAYER_LIMIT, maxPerPlayer + 1));
-        y = setRow(s, y, L(s, "Max. Hörradius (m)", "Max. hearing radius (m)"), String.valueOf(Math.round(maxRadius)),
-                () -> maxRadius = Math.max(10f, maxRadius - 10f), () -> maxRadius = Math.min(300f, maxRadius + 10f));
-        UILabel b1 = button(s, allowAll ? L(s, "Wer darf Anlagen aufstellen: ALLE Spieler", "Who may place stations: ALL players")
-                : L(s, "Wer darf Anlagen aufstellen: nur erlaubte Spieler", "Who may place stations: allowed players only"), 10, y, 460, 30,
-                () -> { allowAll = !allowAll; saveSettings(); showSettings(s); });
-        highlight(b1, allowAll);
-        y += 36;
-        UILabel b2 = button(s, stopGameMusic ? L(s, "Spielmusik beim Zuhören: aus", "Game music while listening: off")
-                : L(s, "Spielmusik beim Zuhören: an", "Game music while listening: on"), 10, y, 225, 30,
-                () -> { stopGameMusic = !stopGameMusic; saveSettings(); showSettings(s); });
-        highlight(b2, stopGameMusic);
-        UILabel b3 = button(s, animations ? L(s, "Animationen: an", "Animations: on") : L(s, "Animationen: aus", "Animations: off"), 245, y, 225, 30,
-                () -> { animations = !animations; saveSettings(); showSettings(s); });
-        highlight(b3, animations);
-        y += 36;
-        button(s, L(s, "Musik neu einlesen (" + lib.tracks.size() + " Titel)", "Rescan music (" + lib.tracks.size() + " tracks)"),
-                10, y, 460, 30, () -> { rescanMusic(s.player); showSettings(s); });
-        y += 40;
-        text(s, allowAll ? L(s, "Spielerliste (inaktiv, solange ALLE erlaubt sind)", "Player list (inactive while ALL are allowed)")
-                : L(s, "Spieler (online oder bereits erlaubt)", "Players (online or already allowed)"), 10, y, 460, 22, 13);
-        y += 26;
-        List<String[]> entries = permissionEntries();
-        int pages = Math.max(1, (entries.size() + SET_PAGE - 1) / SET_PAGE);
-        s.setPage = Math.max(0, Math.min(s.setPage, pages - 1));
-        if (entries.isEmpty()) text(s, L(s, "Keine Spieler online.", "No players online."), 10, y, 460, 26, 13);
-        for (int i = s.setPage * SET_PAGE; i < Math.min(entries.size(), s.setPage * SET_PAGE + SET_PAGE); i++) {
-            String[] e = entries.get(i);   // uid, name, online, allowed
-            boolean ok = "1".equals(e[3]);
-            float yy = y + (i - s.setPage * SET_PAGE) * 40;
-            text(s, e[1] + ("1".equals(e[2]) ? "  (online)" : "  (offline)"), 10, yy, 290, 20, 13);
-            text(s, ok ? L(s, "erlaubt", "allowed") : L(s, "nicht erlaubt", "not allowed"), 10, yy + 18, 290, 18, 11);
-            UILabel b = button(s, ok ? L(s, "Entziehen", "Revoke") : L(s, "Erlauben", "Allow"), 320, yy + 2, 150, 32, () -> {
-                if (ok) allowed.remove(e[0]);
-                else allowed.put(e[0], e[1]);
-                saveSettings();
-                showSettings(s);
-            });
-            highlight(b, !ok);
-        }
-        if (pages > 1) {
-            button(s, "<", 10, H - 70, 60, 28, s.setPage > 0 ? () -> { s.setPage--; showSettings(s); } : null);
-            UILabel pl = text(s, (s.setPage + 1) + " / " + pages, 80, H - 70, 320, 28, 13);
-            pl.setTextAlign(TextAnchor.MiddleCenter);
-            button(s, ">", 410, H - 70, 60, 28, s.setPage < pages - 1 ? () -> { s.setPage++; showSettings(s); } : null);
-        }
-    }
+    // ---------------- Admin
 
     private float setRow(Session s, float y, String label, String value, Runnable minus, Runnable plus) {
-        text(s, label, 10, y, 270, 30, 13);
-        button(s, "−", 290, y, 44, 30, () -> { minus.run(); saveSettings(); showSettings(s); });
-        UILabel v = text(s, value, 338, y, 84, 30, 14);
-        v.setTextAlign(TextAnchor.MiddleCenter);
-        button(s, "+", 426, y, 44, 30, () -> { plus.run(); saveSettings(); showSettings(s); });
-        return y + 36;
+        return stepper(s, label, value, 18, y, 412, () -> { minus.run(); saveSettings(); showAdmin(s); }, () -> { plus.run(); saveSettings(); showAdmin(s); });
     }
+
 
     private List<String[]> permissionEntries() {
         Map<String, String[]> map = new LinkedHashMap<>();
@@ -3401,7 +4715,673 @@ public class MusicPlugin extends Plugin implements Listener {
         return l;
     }
 
-    // ---------------- Admin: hochgeladene Musik pruefen
+    // ---------------- Internetradio
+
+    /** Die serverweit spielende Anlage, oder null. Endet von selbst, wenn sie kein Radio mehr spielt. */
+    private Station serverWide() {
+        if (serverWideId < 0) return null;
+        Station st = stations.get(serverWideId);
+        if (st == null || !st.playing || !Radio.isRadio(st.trackKey) || radios.byKey(st.trackKey) == null) {
+            if (st == null || !st.playing || !Radio.isRadio(st.trackKey)) {
+                log("Serverweites Radio beendet" + (st == null ? " (Anlage entfernt)." : "."));
+                serverWideId = -1;
+                saveSettings();
+                if (st != null) syncPlayers(st);
+            }
+            return null;
+        }
+        return st;
+    }
+
+    private void startServerWide(Player admin, Station st) {
+        Station old = serverWideId >= 0 ? stations.get(serverWideId) : null;
+        serverWideId = st.id;
+        saveSettings();
+        swNotified.clear();
+        log(admin.getName() + " spielt Internetradio serverweit (Anlage #" + st.id + ").");
+        for (Player p : Server.getAllPlayers()) notifyServerWide(p, st);
+        for (Station o : stations.values()) {
+            if (o != st) stopAllSounds(o);
+        }
+        stopAllSounds(st);                    // neu starten: jetzt ueberall hoerbar (ohne Entfernung)
+        if (old != null && old != st) syncPlayers(old);
+        tickNow(st, System.currentTimeMillis());
+    }
+
+    private void endServerWide() {
+        Station st = serverWideId >= 0 ? stations.get(serverWideId) : null;
+        serverWideId = -1;
+        saveSettings();
+        log("Serverweites Radio beendet.");
+        if (st != null) {
+            stopAllSounds(st);                // wieder normal: nur in der Naehe hoerbar
+            tickNow(st, System.currentTimeMillis());
+        }
+    }
+
+    /** Hinweis im Chat, nur solange serverweit etwas laeuft: beim Betreten / beim Einschalten, hoechstens einmal pro Sitzung. */
+    private void notifyServerWide(Player p, Station st) {
+        if (!swNotified.add(p.getDbID())) return;
+        Radio.Sender rs = radios.byKey(st.trackKey);
+        String name = rs == null ? "Radio" : rs.name;
+        p.sendTextMessage(L(p, "[Musik] Auf diesem Server läuft gerade Internetradio für alle: „" + name + "“. "
+                + "Für dich abschalten: /music aus  (im normalen Chat eingeben, nicht in der Konsole). Wieder an: /music an",
+                "[Music] Internet radio is playing for everyone on this server: \"" + name + "\". "
+                + "Turn it off for you: /music off  (type it in the normal chat, not in the console). Back on: /music on"));
+    }
+
+    /** Laufende Titel der gerade gehoerten Sender abfragen (alle 20 s je Sender, im Hintergrund). */
+    private void pollRadioTitles(long now) {
+        Set<Radio.Sender> used = new HashSet<>();
+        for (Station st : stations.values()) {
+            if (!st.playing || !Radio.isRadio(st.trackKey) || st.sounds.isEmpty()) continue;
+            Radio.Sender rs = radios.byKey(st.trackKey);
+            if (rs != null) used.add(rs);
+        }
+        for (Radio.Sender rs : used) {
+            Long nx = metaNext.get(rs.id);
+            if ((nx != null && now < nx) || !metaPending.add(rs.id)) continue;
+            metaNext.put(rs.id, now + 20000);
+            final String url = rs.url;
+            metaExec.submit(() -> {
+                String title = Radio.fetchTitle(url);
+                mainQueue.add(() -> {
+                    synchronized (lock) {
+                        metaPending.remove(rs.id);
+                        String nt = title == null ? "" : title;
+                        if (nt.equals(rs.nowTitle)) return;
+                        rs.nowTitle = nt;
+                        radios.track(rs).artist = nt;              // erscheint auch auf Displays / TV
+                        for (Station st : stations.values()) if (rs.key().equals(st.trackKey)) syncPlayers(st);
+                    }
+                });
+            });
+        }
+    }
+
+    /** Hinweis-Fenster vor dem ersten Radio: der Ton kommt direkt vom Sender, der die IP-Adresse sieht. */
+    private void askRadio(Player p, Library.Track t) {
+        if (radioAsked.contains(p.getDbID())) return;
+        Session old = sessions.get(p.getDbID());
+        if (old != null && old.mode == Mode.RADIO_ACK) return;
+        Runnable back = null;
+        if (old != null) {
+            if (old.mode != Mode.PLAYER && old.mode != Mode.RADIO) return;          // anderes Fenster offen: spaeter fragen
+            int sid = old.stationId;
+            boolean rv = old.radioView;
+            back = () -> {
+                Station bs = stations.get(sid);
+                if (bs != null) {
+                    Session ns = openSession(p);
+                    ns.stationId = sid;
+                    ns.radioView = rv;
+                    showPlayer(ns);
+                }
+            };
+        }
+        Session s = openSession(p);
+        s.afterRadioAck = back;
+        s.radioName = t.title;
+        showRadioAck(s);
+    }
+
+    private void showRadioAck(Session s) {
+        s.mode = Mode.RADIO_ACK;
+        Player p = s.player;
+        float W = 640;
+        frame(s, L(p, "Internetradio", "Internet radio"), W, () -> { radioAsked.add(p.getDbID()); radioAckDone(s); });
+        String[] lines = isEnglish(p) ? new String[] {
+                "Internet radio is playing near you: \"" + s.radioName + "\".",
+                "",
+                "Your game loads the sound directly from the radio station.",
+                "The station can see your IP address while you listen.",
+                "",
+                "You can turn internet radio off for yourself at any time:",
+                "/music off  (type it in the normal chat, not in the console)" }
+            : new String[] {
+                "In deiner Nähe läuft Internetradio: „" + s.radioName + "“.",
+                "",
+                "Dein Spiel lädt den Ton direkt vom Radiosender.",
+                "Der Sender sieht dabei deine IP-Adresse, solange du zuhörst.",
+                "",
+                "Du kannst Internetradio für dich jederzeit abschalten:",
+                "/music aus  (im normalen Chat eingeben, nicht in der Konsole)" };
+        float y = 62;
+        for (String l : lines) {
+            if (!l.isEmpty()) text(s, l, 18, y, W - 36, 24, 14);
+            y += 26;
+        }
+        y += 20;
+        UILabel ok = button(s, L(p, "Radio anhören", "Listen to the radio"), 18, y, 290, 38, () -> {
+            radioSeen.add(p.getUID());
+            radioOff.remove(p.getUID());
+            saveRadioPlayers();
+            radioAckDone(s);
+        });
+        highlight(ok, true);
+        button(s, L(p, "Nicht anhören", "Don't listen"), W - 308, y, 290, 38, () -> {
+            radioOff.add(p.getUID());
+            saveRadioPlayers();
+            p.sendTextMessage(L(p, "Internetradio bleibt für dich aus. Einschalten: /music an", "Internet radio stays off for you. Turn on: /music on"));
+            radioAckDone(s);
+        });
+    }
+
+    private void radioAckDone(Session s) {
+        Runnable back = s.afterRadioAck;
+        s.afterRadioAck = null;
+        closeSession(s);
+        if (back != null) back.run();
+    }
+
+    private File radioPlayersFile() {
+        return new File(getPath(), "radio_spieler.properties");
+    }
+
+    private void loadRadioPlayers() {
+        File f = radioPlayersFile();
+        if (!f.exists()) return;
+        Properties p;
+        try {
+            p = read(f);
+        } catch (Exception e) {
+            log("radio_spieler.properties nicht lesbar: " + e);
+            return;
+        }
+        for (String k : p.stringPropertyNames()) {
+            if (k.startsWith("off.")) radioOff.add(k.substring(4));
+            if (k.startsWith("seen.")) radioSeen.add(k.substring(5));
+        }
+    }
+
+    private void saveRadioPlayers() {
+        Properties p = new Properties();
+        for (String u : radioOff) p.setProperty("off." + u, "1");
+        for (String u : radioSeen) p.setProperty("seen." + u, "1");
+        store(p, radioPlayersFile(), "Musik: Internetradio je Spieler (off = abgeschaltet mit /music aus, seen = IP-Hinweis erhalten)");
+    }
+
+    /** Seite "Internetradio": die freigegebenen Sender (scrollbar). */
+    private void buildRadioList(Session s, Station st) {
+        Player p = s.player;
+        float lx = 16, lw = CW - 32;
+        UILabel area = text(s, "", lx, 58, lw, 340, 1);
+        area.setBackgroundColor(0.055f, 0.063f, 0.086f, 1f);
+        area.setBorder(1);
+        area.setBorderColor(0.24f, 0.25f, 0.28f, 1f);
+        List<Radio.Sender> list = radios.list();
+        UILabel lh = text(s, "<b>" + L(p, "Freigegebene Sender", "Approved stations") + "</b>", lx + 12, 62, 420, 26, 15);
+        lh.setRichTextEnabled(true);
+        UILabel lc = text(s, list.size() + L(p, " Sender", " stations"), lx + lw - (p.isAdmin() ? 470 : 250), 64, 236, 28, 12);
+        lc.setTextAlign(TextAnchor.MiddleRight);
+        lc.setFontColor(0.63f, 0.65f, 0.69f, 1f);
+        if (p.isAdmin()) button(s, L(p, "Neuen Sender hinzufügen", "Add new station"), lx + lw - 224, 64, 214, 28, () -> newRadio(s)).setFontSize(13);
+        if (list.isEmpty()) {
+            UILabel e = text(s, p.isAdmin() ? L(p, "Noch keine Sender. Mit „Neuen Sender hinzufügen“ oben rechts einen Sender eintragen.",
+                    "No stations yet. Add one with \"Add new station\" at the top right.")
+                    : L(p, "Noch keine Sender freigegeben. Ein Admin kann Sender eintragen.", "No stations approved yet. An admin can add stations."),
+                    lx + 12, 100, lw - 24, 60, 13);
+            e.setTextWrap(true);
+        }
+        List<RowMaker> rows = new ArrayList<>();
+        int nr = 0;
+        for (Radio.Sender rs : list) {
+            int k = ++nr;
+            rows.add((parent, rx, ry, w) -> {
+                Runnable act = () -> {
+                    stopFading(st);
+                    selectTrack(st, radios.track(rs));
+                    if (!st.playing) play(st);
+                    syncPlayers(st);
+                };
+                UILabel row = button(s, parent, "", rx, ry, w - 6, 42, act);
+                boolean curS = rs.key().equals(st.trackKey);
+                if (curS) {
+                    row.setBackgroundColor(0.27f, 0.19f, 0.08f, 1f);
+                    row.setBorderColor(0.75f, 0.45f, 0.12f, 1f);
+                } else {
+                    row.setBackgroundColor(k % 2 == 1 ? 0.086f : 0.055f, k % 2 == 1 ? 0.098f : 0.063f, k % 2 == 1 ? 0.13f : 0.086f, 1f);
+                    row.setBorder(0);
+                }
+                UILabel n1 = child(s, row, (curS ? "▶ " : "") + shorten(rs.name, 44), 12, 1, w - 200, 22, 14);
+                if (curS) n1.setFontColor(1f, 0.86f, 0.67f, 1f);
+                UILabel n2 = child(s, row, L(p, "Freigegeben von ", "Approved by ") + rs.approvedBy + L(p, " am ", " on ") + rs.date, 12, 21, w - 200, 18, 12);
+                n2.setFontColor(0.63f, 0.65f, 0.69f, 1f);
+                UILabel n3 = child(s, row, rs.format, w - 180, 0, 160, 42, 12);
+                n3.setTextAlign(TextAnchor.MiddleRight);
+                n3.setFontColor(0.63f, 0.65f, 0.69f, 1f);
+                for (UILabel c : new UILabel[] { n1, n2, n3 }) s.actions.put(c.getID(), s.actions.get(row.getID()));
+            });
+        }
+        listBox(s, "radio", rows, lx + 6, 98, lw - 12, 294, 46);
+    }
+
+    /** Admin: Rueckfrage vor dem serverweiten Abspielen (die Senderliste steht auf der Seite "Internetradio"). */
+    private void showRadio(Session s) {
+        Station st = playerStation(s);
+        if (st == null) {
+            closeSession(s);
+            return;
+        }
+        leaveEditor(s);
+        s.mode = Mode.RADIO;
+        Player p = s.player;
+        float W = 640;
+        frame(s, L(p, "Internetradio – serverweit", "Internet radio – server-wide"), W, null);
+        float y = 62;
+        if (!(s.confirmSw && p.isAdmin())) {                      // Senderliste steht im Player-Fenster
+            s.confirmSw = false;
+            s.radioView = true;
+            showPlayer(s);
+            return;
+        }
+        if (s.confirmSw && p.isAdmin()) {
+            Radio.Sender rs = radios.byKey(st.trackKey);
+            String[] lines = isEnglish(p) ? new String[] {
+                    "The station \"" + (rs == null ? "?" : rs.name) + "\" will be played for ALL players on the server –",
+                    "everywhere in the world, without distance.",
+                    "",
+                    "All other music stations go silent while this is running.",
+                    "Players can turn it off for themselves with /music off (in the chat).",
+                    "",
+                    "Do you really want to play it server-wide?" }
+                : new String[] {
+                    "Der Sender „" + (rs == null ? "?" : rs.name) + "“ wird für ALLE Spieler auf dem Server abgespielt –",
+                    "überall in der Welt, ohne Entfernung.",
+                    "",
+                    "Alle anderen Musikanlagen verstummen, solange das läuft.",
+                    "Spieler können es für sich mit /music aus abschalten (im Chat).",
+                    "",
+                    "Soll das wirklich serverweit abgespielt werden?" };
+            for (String l : lines) {
+                if (!l.isEmpty()) text(s, l, 18, y, W - 36, 24, 14);
+                y += 26;
+            }
+            y += 20;
+            UILabel yes = button(s, L(p, "Ja, serverweit abspielen", "Yes, play server-wide"), 18, y, 290, 38, () -> {
+                s.confirmSw = false;
+                if (rs != null && st.playing && Radio.isRadio(st.trackKey)) startServerWide(p, st);
+                s.radioView = true;
+                showPlayer(s);
+            });
+            highlight(yes, true);
+            button(s, L(p, "Abbrechen", "Cancel"), W - 308, y, 290, 38, () -> { s.confirmSw = false; showPlayer(s); });
+        }
+    }
+
+    /** Haekchen-Knopf: links ein Kaestchen, rechts der Text (umbrechend). */
+    private void checkbox(Session s, float x, float y, float w, String label, boolean on, Runnable toggle) {
+        UILabel box = button(s, on ? "✔" : "", x, y, 30, 30, toggle);
+        box.setFontSize(18);
+        if (on) highlight(box, true);
+        UILabel l = text(s, label, x + 40, y - 4, w - 40, 40, 13);
+        l.setTextWrap(true);
+        l.setClickable(true);
+        s.actions.put(l.getID(), s.actions.get(box.getID()));
+    }
+
+    private net.risingworld.api.ui.UITextField field(Session s, String initial, float x, float y, float w, float h, int max) {
+        net.risingworld.api.ui.UITextField f = new net.risingworld.api.ui.UITextField(initial);
+        f.setPosition(x + s.ox, y + s.oy, false);
+        f.setSize(w, h, false);
+        f.setFontSize(14);
+        f.setMaxCharacters(max);
+        f.setBackgroundColor(0.05f, 0.06f, 0.08f, 1f);
+        f.setBorder(1);
+        f.setBorderColor(0.6f, 0.45f, 0.3f, 1f);
+        s.panel.addChild(f);
+        return f;
+    }
+
+    /** Admin: alles auf einer Seite. Links Musik, Anlagen, Wiedergabe; rechts Radiosender und wer aufstellen darf. */
+    private void showAdmin(Session s) {
+        leaveEditor(s);
+        Player p = s.player;
+        if (!p.isAdmin()) {
+            closeSession(s);
+            return;
+        }
+        s.mode = Mode.ADMIN;
+        shell(s, "Admin", "admin", null);
+        columnLine(s);
+        float x = 18, w = 412, y = section(s, L(p, "MUSIK (MP3)", "MUSIC (MP3)"), 18, 48, 412);
+        String ap = consent.getProperty(MP3_KEY);
+        if (ap != null) {
+            String[] a = ap.split("\\|", 3);
+            UILabel ok = text(s, "✔ " + L(p, "Freigegeben von ", "Approved by ") + (a.length > 1 ? shorten(a[1], 20) : "?") + L(p, " am ", " on ") + a[0], x, y - 4, w, 24, 13);
+            ok.setFontColor(0.62f, 0.86f, 0.62f, 1f);
+            y += 24;
+            if (!lib.held.isEmpty()) {
+                int n = lib.held.size();
+                text(s, L(p, n == 1 ? "1 neuer Titel wartet" : n + " neue Titel warten", n == 1 ? "1 new track waiting" : n + " new tracks waiting"), x, y, 230, 32, 14)
+                        .setFontColor(1f, 0.7f, 0.3f, 1f);
+                highlight(button(s, L(p, "Jetzt prüfen …", "Check now …"), x + w - 172, y, 172, 32, () -> { s.ticked = false; showMp3Approve(s, () -> showAdmin(s)); }), true);
+                y += 38;
+            }
+        } else {
+            text(s, L(p, "Noch nicht freigegeben: Musik ist aus.", "Not approved yet: music is off."), x, y, 240, 32, 13).setFontColor(1f, 0.7f, 0.3f, 1f);
+            highlight(button(s, L(p, "Musik freigeben …", "Approve music …"), x + w - 172, y, 172, 32, () -> { s.ticked = false; showMp3Approve(s, () -> showAdmin(s)); }), true);
+            y += 38;
+        }
+        int pl = lib.playlists.size();
+        text(s, L(p, lib.all.size() + " Titel, " + pl + (pl == 1 ? " Playlist" : " Playlists"), lib.all.size() + " tracks, " + pl + (pl == 1 ? " playlist" : " playlists")),
+                x, y, 230, 32, 14);
+        button(s, L(p, "Musik neu einlesen", "Rescan music"), x + w - 172, y, 172, 32, () -> rescanFrom(s, () -> showAdmin(s))).setFontSize(13);
+        y += 38;
+        y = toggle(s, L(p, "Jeder Spieler muss bestätigen", "Every player must confirm"), x, y, w, playerConsent, v -> { playerConsent = v; saveSettings(); showAdmin(s); });
+        y = section(s, L(p, "ANLAGEN", "STATIONS"), x, y + 10, w);
+        y = setRow(s, y, L(p, "Anlagen pro Spieler", "Stations per player"), String.valueOf(maxPerPlayer),
+                () -> maxPerPlayer = Math.max(1, maxPerPlayer - 1), () -> maxPerPlayer = Math.min(MAX_PER_PLAYER_LIMIT, maxPerPlayer + 1));
+        y = setRow(s, y, L(p, "Größter Hörradius", "Largest hearing radius"), Math.round(maxRadius) + " m",
+                () -> maxRadius = Math.max(10f, maxRadius - 10f), () -> maxRadius = Math.min(300f, maxRadius + 10f));
+        y = setRow(s, y, L(p, "Lichter koppeln bis", "Link lights up to"), Math.round(linkRadius) + " m",
+                () -> linkRadius = Math.max(10f, linkRadius - 10f), () -> linkRadius = Math.min(500f, linkRadius + 10f));
+        y = section(s, L(p, "WIEDERGABE", "PLAYBACK"), x, y + 10, w);
+        y = toggle(s, L(p, "Spielmusik beim Zuhören", "Game music while listening"), x, y, w, !stopGameMusic, v -> { stopGameMusic = !v; saveSettings(); showAdmin(s); });
+        toggle(s, L(p, "Animationen", "Animations"), x, y, w, animations, v -> { animations = v; saveSettings(); showAdmin(s); });
+
+        // rechte Spalte
+        float rx0 = 462, rw = 428;
+        List<Radio.Sender> list = radios.list();
+        y = section(s, L(p, "INTERNETRADIO: FREIGEGEBENE SENDER", "INTERNET RADIO: APPROVED STATIONS"), rx0, 48, rw);
+        if (list.isEmpty()) {
+            hint(s, L(p, "Noch keine Sender. Das Plugin liefert keine mit.", "No stations yet. The plugin does not include any."), rx0, y, rw, 24);
+            y += 32;
+        }
+        List<RowMaker> rows = new ArrayList<>();
+        for (Radio.Sender rs : list) {
+            rows.add((parent, rx, ry, w2) -> {
+                UILabel bg = listRow(s, parent, rx, ry, w2 - 6, 44);
+                child(s, bg, shorten(rs.name, 30), 10, 2, w2 - 150, 22, 14).setClickable(false);
+                UILabel u = child(s, bg, shorten((rs.format.isEmpty() ? "" : rs.format + "  ·  ") + rs.approvedBy + ", " + rs.date, 46), 10, 23, w2 - 150, 18, 12);
+                u.setClickable(false);
+                u.setFontColor(0.63f, 0.65f, 0.69f, 1f);
+                UILabel[] del = new UILabel[1];
+                boolean[] asked = new boolean[1];
+                del[0] = button(s, bg, L(p, "Entfernen", "Remove"), w2 - 124, 6, 110, 32, () -> {
+                    if (!asked[0]) {
+                        asked[0] = true;
+                        del[0].setText(L(p, "Sicher?", "Sure?"));
+                        danger(del[0]);
+                        return;
+                    }
+                    for (Station o : stations.values()) {
+                        if (rs.key().equals(o.trackKey)) {
+                            stopFading(o);
+                            stop(o);
+                            o.trackKey = "";
+                            saveStation(o);
+                        }
+                    }
+                    radios.remove(rs.id);
+                    log(p.getName() + " hat den Radiosender \"" + rs.name + "\" entfernt.");
+                    showAdmin(s);
+                });
+                del[0].setFontSize(12);
+            });
+        }
+        if (!list.isEmpty()) {
+            float h = Math.min(4, list.size()) * 48;
+            listBox(s, "senders", rows, rx0, y, rw, h, 48);
+            y += h + 4;
+        }
+        button(s, L(p, "Neuen Sender hinzufügen", "Add new station"), rx0, y, rw - 6, 34, () -> newRadio(s));
+        y = section(s, L(p, "WER DARF ANLAGEN AUFSTELLEN?", "WHO MAY PLACE STATIONS?"), rx0, y + 46, rw);
+        UILabel w1 = button(s, L(p, "Alle Spieler", "All players"), rx0, y, 208, 34, () -> { allowAll = true; saveSettings(); showAdmin(s); });
+        UILabel w2 = button(s, L(p, "Nur erlaubte Spieler", "Allowed players only"), rx0 + 214, y, 208, 34, () -> { allowAll = false; saveSettings(); showAdmin(s); });
+        highlight(w1, allowAll);
+        highlight(w2, !allowAll);
+        y += 40;
+        if (allowAll) {
+            hint(s, L(p, "Zum Auswählen einzelner Spieler auf „Nur erlaubte Spieler“ stellen.", "Choose \"Allowed players only\" to pick individual players."), rx0, y, rw, 36);
+            return;
+        }
+        List<String[]> entries = permissionEntries();
+        if (entries.isEmpty()) {
+            hint(s, L(p, "Gerade ist kein anderer Spieler online. Admins dürfen immer aufstellen.", "No other player is online right now. Admins may always place stations."), rx0, y, rw, 36);
+            return;
+        }
+        List<RowMaker> prow = new ArrayList<>();
+        for (String[] e : entries) {                                  // uid, name, online, erlaubt
+            prow.add((parent, rx, ry, w3) -> {
+                UILabel bg = listRow(s, parent, rx, ry, w3 - 6, 40);
+                child(s, bg, shorten(e[1], 22), 10, 1, w3 - 190, 21, 14).setClickable(false);
+                UILabel on = child(s, bg, "1".equals(e[2]) ? "online" : "offline", 10, 20, w3 - 190, 17, 12);
+                on.setClickable(false);
+                on.setFontColor(0.63f, 0.65f, 0.69f, 1f);
+                UILabel[] b = new UILabel[2];
+                b[0] = button(s, bg, L(p, "erlaubt", "allowed"), w3 - 172, 5, 78, 30, () -> {      // Farben direkt aendern: Scrollposition bleibt
+                    allowed.put(e[0], e[1]);
+                    saveSettings();
+                    highlight(b[0], true);
+                    highlight(b[1], false);
+                });
+                b[1] = button(s, bg, L(p, "gesperrt", "blocked"), w3 - 91, 5, 78, 30, () -> {
+                    allowed.remove(e[0]);
+                    saveSettings();
+                    highlight(b[0], false);
+                    highlight(b[1], true);
+                });
+                for (UILabel l : b) l.setFontSize(12);
+                highlight(b[0], "1".equals(e[3]));
+                highlight(b[1], !"1".equals(e[3]));
+            });
+        }
+        listBox(s, "players", prow, rx0, y, rw, PH - 28 - y, 44);
+    }
+
+    /** Hintergrund einer Listenzeile (nicht klickbar), auch in Scroll-Listen. */
+    private UILabel listRow(Session s, UIElement parent, float x, float y, float w, float h) {
+        UILabel l = new UILabel("");
+        boolean top = parent == s.panel;
+        l.setPosition(top ? x + s.ox : x, top ? y + s.oy : y, false);
+        l.setSize(w, h, false);
+        l.setBackgroundColor(0.086f, 0.098f, 0.13f, 1f);
+        parent.addChild(l);
+        return l;
+    }
+
+    private void newRadio(Session s) {
+        s.radioName = "";
+        s.radioUrl = "";
+        s.check = null;
+        s.ticked = false;
+        showRadioAdd(s);
+    }
+
+
+    /** Admin: neuen Sender eintragen, pruefen und mit Haekchen freigeben. */
+    private void showRadioAdd(Session s) {
+        leaveEditor(s);
+        s.mode = Mode.RADIO_ADD;
+        Player p = s.player;
+        float W = 760;
+        shell(s, L(p, "Neuen Sender hinzufügen", "Add new station"), "admin", () -> showAdmin(s));
+        float y = 60;
+        text(s, L(p, "Name", "Name"), 18, y, 120, 32, 14);
+        s.nameField = field(s, s.radioName, 140, y, W - 158, 32, 60);
+        y += 40;
+        text(s, L(p, "Stream-Adresse", "Stream address"), 18, y, 120, 32, 14);
+        s.urlField = field(s, s.radioUrl, 140, y, W - 158, 32, 400);
+        y += 38;
+        UILabel h = text(s, L(p, "Direkte MP3- oder OGG-Stream-Adresse (http:// oder https://). Playlists (.m3u/.pls) werden aufgelöst.",
+                "Direct MP3 or OGG stream address (http:// or https://). Playlists (.m3u/.pls) are resolved."), 140, y, W - 158, 18, 12);
+        h.setFontColor(0.63f, 0.65f, 0.69f, 1f);
+        y += 28;
+        UILabel tb = button(s, s.testing ? L(p, "Prüfe …", "Checking …") : L(p, "Sender prüfen", "Check station"), 140, y, 220, 32,
+                s.testing ? null : () -> readFieldsThen(s, () -> startRadioTest(s)));
+        if (!s.testing) highlight(tb, true);
+        y += 46;
+        Radio.Check c = s.check;
+        if (c != null) {
+            if (c.ok) {
+                UILabel ok = text(s, "✔ " + L(p, "Erreichbar, Format ", "Reachable, format ") + c.format
+                        + (c.stationName.isEmpty() ? "" : "  ·  " + L(p, "Sender meldet: ", "Station says: ") + shorten(c.stationName, 40)), 18, y, W - 36, 26, 14);
+                ok.setFontColor(0.55f, 0.9f, 0.55f, 1f);
+            } else {
+                UILabel er = text(s, "✘ " + c.error, 18, y, W - 36, 40, 13);
+                er.setTextWrap(true);
+                er.setFontColor(1f, 0.45f, 0.4f, 1f);
+                y += 14;
+            }
+            y += 28;
+            for (String w : c.warnings) {
+                UILabel wl = text(s, w, 18, y, W - 36, 20, 12);
+                wl.setFontColor(1f, 0.75f, 0.35f, 1f);
+                y += 22;
+            }
+            y += 8;
+        }
+        if (c != null && c.ok) {
+            String who = p.getName() + " (Steam-ID " + p.getUID() + ")";
+            checkbox(s, 18, y, W - 36, L(p, "Ich bin berechtigt, diesen Sender auf meinem Server für andere Spieler abzuspielen (Lizenz, z. B. GEMA), "
+                    + "und weiß, dass der Sender die IP-Adressen der Zuhörer sieht. Freigabe durch: " + who,
+                    "I am entitled to play this station to other players on my server (licence) and I know that the station "
+                    + "sees the listeners' IP addresses. Approved by: " + who), s.ticked, () -> readFieldsThen(s, () -> { s.ticked = !s.ticked; showRadioAdd(s); }));
+            y += 56;
+            boolean can = s.ticked;
+            UILabel save = button(s, L(p, "Sender freigeben und speichern", "Approve and save station"), 18, y, 320, 36, can ? () -> readFieldsThen(s, () -> {
+                String nm = s.radioName.trim().isEmpty() ? (c.stationName.isEmpty() ? "Radio" : c.stationName) : s.radioName.trim();
+                Radio.Sender rs = radios.add(shorten(nm, 60), c.url, c.format, p.getName(), p.getUID());
+                log(p.getName() + " (" + p.getUID() + ") hat den Radiosender \"" + rs.name + "\" freigegeben: " + rs.url);
+                s.check = null;
+                s.ticked = false;
+                showAdmin(s);
+            }) : null);
+            if (can) highlight(save, true);
+            else text(s, L(p, "(erst das Häkchen setzen)", "(tick the box first)"), 350, y, 300, 36, 12);
+        }
+    }
+
+    /** Inhalt der beiden Textfelder holen (kommt vom Spieler), danach then im Haupttakt ausfuehren. */
+    private void readFieldsThen(Session s, Runnable then) {
+        net.risingworld.api.ui.UITextField nf = s.nameField, uf = s.urlField;
+        if (nf == null || uf == null) {
+            then.run();
+            return;
+        }
+        Player p = s.player;
+        nf.getCurrentText(p, nameText -> uf.getCurrentText(p, urlText -> {
+            Runnable r = () -> {
+                synchronized (lock) {
+                    if (sessions.get(p.getDbID()) != s || s.mode != Mode.RADIO_ADD) return;
+                    String nu = urlText == null ? "" : urlText.trim();
+                    if (!nu.equals(s.radioUrl.trim())) {                 // andere Adresse: neu pruefen
+                        s.check = null;
+                        s.ticked = false;
+                    }
+                    s.radioName = nameText == null ? "" : nameText;
+                    s.radioUrl = nu;
+                    then.run();
+                }
+            };
+            mainQueue.add(r);
+        }));
+    }
+
+    private void startRadioTest(Session s) {
+        if (s.testing) return;
+        s.check = null;
+        s.ticked = false;
+        s.testing = true;
+        Player p = s.player;
+        final String url = s.radioUrl;
+        final boolean en = isEnglish(p);
+        showRadioAdd(s);
+        Thread th = new Thread(() -> {
+            Radio.Check c = Radio.test(url, en);
+            mainQueue.add(() -> {
+                synchronized (lock) {
+                    s.testing = false;
+                    s.check = c;
+                    if (sessions.get(p.getDbID()) == s && s.mode == Mode.RADIO_ADD) showRadioAdd(s);
+                }
+            });
+        }, "Musik-Sendertest");
+        th.setDaemon(true);
+        th.start();
+    }
+
+    /** Admin: MP3-Musik freigeben. Erstmals fuer alles, danach nur fuer neu hinzugekommene Titel (die alten laufen weiter). */
+    private void showMp3Approve(Session s, Runnable then) {
+        leaveEditor(s);
+        s.mode = Mode.MP3_OK;
+        s.afterApprove = then;
+        Player p = s.player;
+        boolean first = !mp3Approved();
+        int n = lib.held.size();
+        float W = 700, y = 54, rowsH = first ? 0 : Math.min(8, n) * 29;
+        String title = first ? L(p, "Musik freigeben (Admin, einmalig)", "Approve music (admin, once)")
+                : L(p, "Neue Musik: " + n + " Titel", "New music: " + n + (n == 1 ? " track" : " tracks"));
+        frame(s, title, W, 340 + rowsH, () -> closeSession(s));
+        if (first) {
+            text(s, L(p, "Bis zur Freigabe bleibt die MP3-Musik auf diesem Server aus. Später bestätigst du nur neue Titel.",
+                    "Until you approve, the MP3 music on this server stays off. Later you only confirm new tracks."), 18, y, W - 36, 24, 14);
+            y += 36;
+        } else {
+            List<RowMaker> rows = new ArrayList<>();
+            for (Library.Track t : lib.held) {
+                rows.add((parent, rx, ry, w) -> {
+                    UILabel bg = listRow(s, parent, rx, ry, w - 6, 26);
+                    child(s, bg, shorten(full(t), 54), 10, 0, w * 0.62f, 26, 13).setClickable(false);
+                    UILabel f = child(s, bg, shorten(t.key, 32), w * 0.64f, 0, w * 0.35f - 10, 26, 12);
+                    f.setClickable(false);
+                    f.setFontColor(0.63f, 0.65f, 0.69f, 1f);
+                });
+            }
+            listBox(s, "held", rows, 18, y, W - 36, rowsH, 29);
+            y += rowsH + 14;
+        }
+        String text = first
+                ? L(p, "Ich bestätige, dass ich die nötigen Nutzungsrechte an den eingelesenen Titeln habe. Für den Mehrspielerbetrieb habe ich geprüft, dass die Lizenz auch die öffentliche Wiedergabe erlaubt.",
+                    "I confirm that I have the necessary rights to use the tracks. For multiplayer use, I have checked that the licence also permits public playback.")
+                : L(p, "Ich bestätige, dass ich die nötigen Nutzungsrechte an den neu eingelesenen Titeln habe. Für den Mehrspielerbetrieb habe ich geprüft, dass die Lizenz auch die öffentliche Wiedergabe erlaubt.",
+                    "I confirm that I have the necessary rights to use the newly added tracks. For multiplayer use, I have checked that the licence also permits public playback.");
+        if (first) {
+            checkbox(s, 18, y + 8, W - 36, text, s.ticked, () -> { s.ticked = !s.ticked; showMp3Approve(s, then); });
+        } else {
+            UILabel q = text(s, text, 18, y, W - 36, 44, 15);
+            q.setTextWrap(true);
+        }
+        y += 60;
+        boolean ready = !first || s.ticked;
+        UILabel ok = button(s, L(p, "Bestätigen", "Confirm"), 18, y, 270, 38, ready ? () -> {
+            String day = new java.text.SimpleDateFormat("dd.MM.yyyy HH:mm").format(new java.util.Date());
+            if (first) {
+                consent.setProperty(MP3_KEY, day + "|" + p.getName() + "|" + p.getUID());
+                saveConsent();
+                markKnown(new ArrayList<>(lib.tracks.values()), day + "|" + p.getName());
+                log("Admin " + p.getName() + " (" + p.getUID() + ") hat die MP3-Musik freigegeben.");
+            } else {
+                log("Admin " + p.getName() + " (" + p.getUID() + ") hat " + lib.held.size() + " neue(n) Titel freigegeben.");
+                markKnown(new ArrayList<>(lib.held), day + "|" + p.getName());
+                lib.scan();
+                for (Session x : new ArrayList<>(sessions.values())) if (x != s && x.mode == Mode.PLAYER) showPlayer(x);
+            }
+            approveDone(s);
+        } : null);
+        if (ready) highlight(ok, true);
+        button(s, L(p, "Später", "Later"), 300, y, 160, 38, () -> approveDone(s));
+        UILabel by = text(s, L(p, "Freigabe durch: ", "Approved by: ") + shorten(p.getName(), 24), 474, y, W - 492, 38, 12);
+        by.setTextAlign(TextAnchor.MiddleRight);
+        by.setFontColor(0.63f, 0.65f, 0.69f, 1f);
+        y += 56;
+        UILabel note = text(s, "", 18, y, W - 36, 46, 1);                // Haftungshinweis: nur Information, klein auf grauem Grund
+        note.setBackgroundColor(0.15f, 0.16f, 0.19f, 1f);
+        UILabel nt = text(s, L(p, "Dieses Plugin ist nur ein Abspieler und enthält keine Musik. Der Autor übernimmt keine Haftung für die abgespielten Inhalte.",
+                "This plugin is only a player and contains no music. The author accepts no liability for the content played."), 30, y + 3, W - 60, 40, 12);
+        nt.setTextWrap(true);
+        nt.setFontColor(0.7f, 0.72f, 0.76f, 1f);
+    }
+
+    private void approveDone(Session s) {
+        s.ticked = false;
+        Runnable then = s.afterApprove;
+        s.afterApprove = null;
+        if (then != null) then.run();
+        else closeSession(s);
+    }
+
 
 
     // ------------------------------------------------------------------ verzoegertes Freigeben
@@ -3499,6 +5479,7 @@ public class MusicPlugin extends Plugin implements Listener {
         p.setProperty("defaultRadius", String.valueOf(defaultRadius));
         p.setProperty("minRadius", String.valueOf(minRadius));
         p.setProperty("maxRadius", String.valueOf(maxRadius));
+        p.setProperty("linkRadius", String.valueOf(linkRadius));
         p.setProperty("defaultVolume", String.valueOf(defaultVolume));
         p.setProperty("stopGameMusic", String.valueOf(stopGameMusic));
         p.setProperty("animations", String.valueOf(animations));
@@ -3515,6 +5496,7 @@ public class MusicPlugin extends Plugin implements Listener {
         p.setProperty("crosshairIcon", String.valueOf(crosshairIcon));
         p.setProperty("colliderLayer", String.valueOf(colliderLayer));
         p.setProperty("scrollLists", String.valueOf(scrollLists));
+        p.setProperty("scrollStep", String.valueOf(scrollStep));
         p.setProperty("scalesMigrated", String.valueOf(scalesMigrated));
         p.setProperty("jukeboxScaled", String.valueOf(jukeboxScaled));
         p.setProperty("speakerScaled", String.valueOf(speakerScaled));
@@ -3523,6 +5505,8 @@ public class MusicPlugin extends Plugin implements Listener {
         p.setProperty("keepRange", String.valueOf(keepRange));
         p.setProperty("lightIntensity", String.valueOf(lightIntensity));
         p.setProperty("seekDelay", String.valueOf(seekDelay));
+        p.setProperty("playerConsent", String.valueOf(playerConsent));
+        p.setProperty("serverWide", String.valueOf(serverWideId));
         for (Map.Entry<String, Float> e : defaultScale.entrySet()) p.setProperty("scale." + e.getKey(), String.valueOf(e.getValue()));
         p.setProperty("nextId", String.valueOf(nextId));
         int i = 0;
@@ -3554,6 +5538,7 @@ public class MusicPlugin extends Plugin implements Listener {
             allowAll = gb(p, "allowAll", allowAll);
             minRadius = clampF(gf(p, "minRadius", minRadius), 1f, 50f);
             maxRadius = clampF(gf(p, "maxRadius", maxRadius), minRadius, 500f);
+            linkRadius = clampF(gf(p, "linkRadius", linkRadius), 10f, 500f);
             defaultRadius = clampF(gf(p, "defaultRadius", defaultRadius), minRadius, maxRadius);
             defaultVolume = clampF(gf(p, "defaultVolume", defaultVolume), 0.1f, 1.5f);
             stopGameMusic = gb(p, "stopGameMusic", stopGameMusic);
@@ -3571,6 +5556,7 @@ public class MusicPlugin extends Plugin implements Listener {
             crosshairIcon = gb(p, "crosshairIcon", crosshairIcon);
             colliderLayer = gi(p, "colliderLayer", colliderLayer);
             scrollLists = gb(p, "scrollLists", scrollLists);
+            scrollStep = clampF(gf(p, "scrollStep", scrollStep), 0.5f, 200f);
             scalesMigrated = gb(p, "scalesMigrated", false);
             jukeboxScaled = gb(p, "jukeboxScaled", false);
             speakerScaled = gb(p, "speakerScaled", false);
@@ -3579,6 +5565,8 @@ public class MusicPlugin extends Plugin implements Listener {
             keepRange = clampF(gf(p, "keepRange", keepRange), 0f, 200f);
             lightIntensity = clampF(gf(p, "lightIntensity", lightIntensity), 0f, 20f);
             seekDelay = clampF(gf(p, "seekDelay", seekDelay), 0f, 10f);
+            playerConsent = gb(p, "playerConsent", false);
+            serverWideId = gi(p, "serverWide", -1);
             for (String k : p.stringPropertyNames()) {
                 if (k.startsWith("scale.")) defaultScale.put(k.substring(6), clampF(gf(p, k, 1f), 0.3f, 5f));
             }
@@ -3621,6 +5609,23 @@ public class MusicPlugin extends Plugin implements Listener {
         p.setProperty("track", st.trackKey == null ? "" : st.trackKey);
         p.setProperty("playlist", st.playlist == null ? "" : st.playlist);
         p.setProperty("position", String.valueOf(st.position(System.currentTimeMillis())));
+        p.setProperty("lightLevel", String.valueOf(st.lightLevel));
+        p.setProperty("lightMode", String.valueOf(st.lightMode));
+        p.setProperty("lightShift", String.valueOf(st.lightShift));
+        p.setProperty("lightEvery", String.valueOf(st.lightEvery));
+        p.setProperty("lightQuality", String.valueOf(st.lightQuality));
+        p.setProperty("linkedTo", String.valueOf(st.linkedTo));
+        p.setProperty("tilt", String.valueOf(st.tilt));
+        p.setProperty("beamAngle", String.valueOf(st.beamAngle));
+        p.setProperty("beamVisible", String.valueOf(st.beamVisible));
+        p.setProperty("colorMode", String.valueOf(st.colorMode));
+        p.setProperty("chase", String.valueOf(st.chase));
+        p.setProperty("swingMode", String.valueOf(st.swingMode));
+        p.setProperty("swingDeg", String.valueOf(st.swingDeg));
+        p.setProperty("groupEdit", String.valueOf(st.groupEdit));
+        p.setProperty("autoLink", String.valueOf(st.autoLink));
+        p.setProperty("glowColor", String.valueOf(st.glowColor));
+        p.setProperty("glowSync", String.valueOf(st.glowSync));
         store(p, new File(stationsDir(), "station_" + st.id + ".properties"), "Musikanlage");
     }
 
@@ -3637,6 +5642,8 @@ public class MusicPlugin extends Plugin implements Listener {
                 st.ownerUid = p.getProperty("ownerUid", "");
                 st.ownerName = p.getProperty("ownerName", "?");
                 st.model = p.getProperty("model", "");
+                if ("Discokugel Test".equals(st.model)) st.model = "Discokugel";      // Prototyp aus der Testphase
+                if (st.model.startsWith("Leuchtkugel ")) st.model = "Leuchtkugel";     // Varianten aus der Testphase
                 st.x = gf(p, "x", 0);
                 st.y = gf(p, "y", 0);
                 st.z = gf(p, "z", 0);
@@ -3651,6 +5658,23 @@ public class MusicPlugin extends Plugin implements Listener {
                 st.trackKey = p.getProperty("track", "");
                 if (st.trackKey.startsWith("server/")) st.trackKey = st.trackKey.substring(7);   // alte Ablage (bis 1.0-c)
                 st.elapsedMs = Math.max(0, Long.parseLong(p.getProperty("position", "0")));
+                st.lightLevel = clampI(gi(p, "lightLevel", 100), 10, 500);
+                st.lightMode = clampI(gi(p, "lightMode", Station.LIGHT_AUTO), 0, 2);
+                st.lightShift = gb(p, "lightShift", false);
+                st.lightEvery = clampI(gi(p, "lightEvery", 1), 1, 16);
+                st.lightQuality = clampI(gi(p, "lightQuality", 2), 0, 2);
+                st.linkedTo = gi(p, "linkedTo", -1);
+                st.tilt = clampF(gf(p, "tilt", 0f), -90f, 90f);
+                st.beamAngle = clampI(gi(p, "beamAngle", 30), 10, 90);
+                st.beamVisible = gb(p, "beamVisible", false);
+                st.colorMode = clampI(gi(p, "colorMode", 0), 0, 1);
+                st.chase = gb(p, "chase", false);
+                st.swingMode = clampI(gi(p, "swingMode", 0), 0, 3);
+                st.swingDeg = clampI(gi(p, "swingDeg", 15), 5, 60);
+                st.groupEdit = gb(p, "groupEdit", true);
+                st.autoLink = gb(p, "autoLink", true);
+                st.glowColor = clampI(gi(p, "glowColor", -1), -1, 0xFFFFFF);
+                st.glowSync = gb(p, "glowSync", false);
                 st.armOut = false;
                 stations.put(st.id, st);
                 nextId = Math.max(nextId, st.id + 1);

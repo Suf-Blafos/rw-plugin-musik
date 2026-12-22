@@ -42,6 +42,24 @@ final class ModelRuntime {
         final List<GameObject> colliders = new ArrayList<>();
         final List<Light> lights = new ArrayList<>();
         boolean lightsOn;
+        // Discokugel (je Spieler): zuletzt gezeigter Schlag, gesendete Helligkeiten/Farben
+        int discoBeat = -2;
+        final float[] discoSent = { -1f, -1f, -1f };
+        int discoColor = -1;
+        long discoNext;
+        // Strahler (je Spieler): Bewegung des Kopfes
+        long swingStep = Long.MIN_VALUE;   // zuletzt gesendeter Schritt
+        float swingOff;                    // zuletzt gesendeter Ausschlag (Grad um die Grundneigung)
+
+        /** Lichter, die fest an einem Modellteil haengen (Strahler): das Spiel sendet und entfernt sie mit dem Teil. */
+        final java.util.Set<GameObject> kids = new java.util.HashSet<>();
+
+        /** Alles, was einzeln beim Spieler angemeldet / abgemeldet wird (ohne angehaengte Teile). */
+        List<GameObject> roots() {
+            List<GameObject> l = all();
+            l.removeAll(kids);
+            return l;
+        }
 
         List<GameObject> all() {
             List<GameObject> l = new ArrayList<>(models);
@@ -68,13 +86,30 @@ final class ModelRuntime {
     }
 
     /** Namen aller Modelle im Ordner (ohne .obj), alphabetisch. */
+    /** Prototypen aus der Testphase: werden nicht mehr geladen (alte Dateien duerfen liegen bleiben). */
+    static final java.util.Set<String> OBSOLETE = new java.util.HashSet<>(java.util.Arrays.asList(
+            "Discokugel Test", "Leuchtkugel dunkel", "Leuchtkugel silber"));
+
     List<String> names() {
         List<String> l = new ArrayList<>();
         File[] fs = modelsDir.listFiles((d, n) -> n.toLowerCase().endsWith(".obj"));
         if (fs != null) {
-            for (File f : fs) l.add(f.getName().substring(0, f.getName().length() - 4));
+            for (File f : fs) {
+                String n = f.getName().substring(0, f.getName().length() - 4);
+                if (!OBSOLETE.contains(n)) l.add(n);
+            }
         }
         l.sort(String.CASE_INSENSITIVE_ORDER);
+        return l;
+    }
+
+    /** Geraete fuer die Auswahl im Editor (ohne versteckte Varianten). */
+    List<String> selectable() {
+        List<String> l = new ArrayList<>();
+        for (String n : names()) {
+            Def d = def(n);
+            if (d != null && !d.data.hidden) l.add(n);
+        }
         return l;
     }
 
@@ -119,18 +154,28 @@ final class ModelRuntime {
     /** Neues Material nach Vorgabe aus der .mtl (Textur, Glanz, Leuchten). */
     MaterialAsset material(ModelData.Mat mt, String assetName) {
         MaterialAsset m = MaterialAsset.create(assetName + "_" + System.nanoTime());
-        TextureAsset tex = texture(mt.texture);
+        TextureAsset tex = null;
+        if (mt.construction >= 0) {                          // Bautextur des Spiels (ab 0.9.4.5)
+            try {
+                tex = TextureAsset.loadConstructionTexture(mt.construction);
+            } catch (Throwable e) {
+                MusicPlugin.log("Bautextur " + mt.construction + " nicht ladbar: " + e);
+            }
+        }
+        if (tex == null) tex = texture(mt.texture);
         if (tex != null) m.setTexture(tex);
+        if (mt.texScale >= 0f) m.setTextureScale(mt.texScale, mt.texScale);
         TextureAsset nrm = texture(mt.normal);
         if (nrm != null) {                                   // Relief der Maserung: Licht faellt wie auf echtem Holz
             m.setNormalMap(nrm);
             m.setNormalMapStrength(mt.normalStrength);
         }
-        m.setColor(1f, 1f, 1f, mt.alpha);
+        if (mt.tint != null) m.setColor(mt.tint[0], mt.tint[1], mt.tint[2], mt.alpha);
+        else m.setColor(1f, 1f, 1f, mt.alpha);
         if (mt.alpha < 0.999f) m.setFlags(MaterialAsset.Flags.Transparent);    // Glas
-        m.setSmoothness(Math.min(0.9f, mt.shine * 0.85f));
+        m.setSmoothness(mt.smooth >= 0f ? mt.smooth : Math.min(0.9f, mt.shine * 0.85f));
         String n = mt.name.toLowerCase();
-        m.setMetallic(n.contains("chrom") || n.contains("alu") ? 0.6f : 0f);
+        m.setMetallic(mt.metallic >= 0f ? mt.metallic : n.contains("chrom") || n.contains("alu") ? 0.6f : 0f);
         if (mt.glow) makeUnlit(m);
         m.applyChanges();
         return m;
@@ -158,7 +203,7 @@ final class ModelRuntime {
                 m = material(d.data.mats.get(matName), "Musik_St" + st.id + "_" + matName);
                 ModelData.MatAnim ma = d.data.matAnims.get(matName);
                 if (ma.gain > 1.001f) setIntensity(m, ma.gain);   // kraeftiger leuchten (HDR)
-                float v = "steady".equals(ma.type) ? ma.min : "display".equals(ma.type) ? 0.45f : MusicPlugin.OFF_LEVEL;
+                float v = ("steady".equals(ma.type) || "lightcolor".equals(ma.type)) ? ma.min : "display".equals(ma.type) ? 0.45f : MusicPlugin.OFF_LEVEL;
                 m.setColor(v, v, v, 1f);                  // aus, bis Musik laeuft
                 m.applyChanges();
                 st.matVal.put(matName, v);
@@ -187,24 +232,64 @@ final class ModelRuntime {
             if (crosshair) setCrosshair(go);
             pr.colliders.add(go);
         }
+        // Discokugel: Anzahl der Lichter nach Qualitaetsstufe (hoch 3, mittel 1, niedrig 0); Helligkeit steuert die Lichtshow
+        // niedrig: 1 Licht OHNE Schatten (taucht den Raum sanft in die Farbe, sehr guenstig, aber keine Lichtpunkte)
+        int maxLamps = !d.data.disco ? d.data.lamps.size() : st.lightQuality >= 2 ? d.data.lamps.size() : 1;
+        boolean noShadow = d.data.disco && st.lightQuality == 0;
         for (ModelData.Lamp l : d.data.lamps) {
+            if (pr.lights.size() >= maxLamps) break;
             int rgba = (Math.round(l.color[0] * 255) << 24) | (Math.round(l.color[1] * 255) << 16) | (Math.round(l.color[2] * 255) << 8) | 0xFF;
-            Light li = new Light(l.spot ? Light.Type.Spot : Light.Type.Point, st.playing ? l.intensity * lightFactor : 0f, l.range * st.scale, rgba);
+            Light li = new Light(l.spot ? Light.Type.Spot : Light.Type.Point, st.playing && !d.data.disco && !d.data.spotlight ? l.intensity * lightFactor : 0f, l.range * st.scale, rgba);
             if (l.spot) {
-                li.setSpotAngle(l.angle);
-                li.setSpotInnerAngle(l.angle * 0.55f);
+                float ang = d.data.spotlight ? st.beamAngle : l.angle;
+                li.setSpotAngle(ang);
+                li.setSpotInnerAngle(ang * 0.55f);
             }
-            li.setShadowsEnabled(l.shadows);
-            if (l.shadows) li.setShadowsMapResolution(256);
+            if (d.data.spotlight) {
+                li.setRadius(0.08f * st.scale);              // Lichtquelle so gross wie die Linse: Kegel beginnt breit
+                li.setVolumetrics(st.beamVisible);
+                if (st.beamVisible) li.setVolumetricsIntensity(MusicPlugin.beamFog(st));
+            }
+            li.setShadowsEnabled(l.shadows && !noShadow);
+            if (l.shadows && !noShadow) li.setShadowsMapResolution(l.shadowRes);
+            if (noShadow) li.setRange(Math.min(l.range, 8f) * st.scale);
             pr.lights.add(li);
+            ModelData.Anim fa = l.follow == null ? null : d.data.anims.get(l.follow);
+            List<Integer> head = pr.groupIdx.get(l.follow);
+            if (fa != null && "tilt".equals(fa.type) && head != null) {
+                // Licht als Kind des neigbaren Kopfes: dreht sich zwangslaeufig exakt mit. (Vorher zwei eigene Bewegungen fuer
+                // Position und Richtung: die liefen im Spiel auseinander, der Lichtkegel passte nicht zum Kopf.)
+                float[] piv = fa.pivot != null ? fa.pivot : new float[3];
+                li.setLocalPosition(l.pos[0] - piv[0], l.pos[1] - piv[1], l.pos[2] - piv[2]);      // im Mass des Modells (Groesse kommt vom Kopf)
+                li.setLocalRotation(api(fromTo(new float[] { 0, 0, 1 }, l.dir)));
+                pr.models.get(head.get(head.size() - 1)).addChild(li);
+                pr.kids.add(li);
+            }
         }
         pr.lightsOn = st.playing;
         pose(st, d, pr);
         return pr;
     }
 
+    /** Kopf eines Strahlers in dur Sekunden weich auf Grundneigung + off (Grad) bewegen, das Licht wandert mit. */
+    void swing(Station st, Def d, Parts pr, float off, float dur) {
+        float from = pr.swingOff;
+        pr.swingOff = off;
+        float deg = Math.abs(off - from);
+        if (deg < 0.05f) return;
+        dur = Math.max(0.1f, dur);
+        for (Map.Entry<String, List<Integer>> e : pr.groupIdx.entrySet()) {
+            ModelData.Anim a = d.data.anims.get(e.getKey());
+            if (a == null || !"tilt".equals(a.type)) continue;
+            Quaternion q = groupRot(st, a, st.tilt + off);
+            for (int i : e.getValue()) pr.models.get(i).rotateToLocalRotation(q, deg / dur * MusicPlugin.rotSpeedFactor);
+        }
+    }
+
     /** Stellt alle Teile sofort an ihren Platz (inkl. aktueller Animationsstellung). */
     void pose(Station st, Def d, Parts pr) {
+        pr.swingOff = 0f;                          // Strahler steht wieder in der Grundneigung
+        pr.swingStep = Long.MIN_VALUE;
         float[] qs = yawQuat(st.yaw);
         Quaternion qsApi = api(qs);
         for (int i = 0; i < pr.models.size(); i++) {
@@ -222,8 +307,10 @@ final class ModelRuntime {
         }
         for (int i = 0; i < pr.lights.size() && i < d.data.lamps.size(); i++) {
             ModelData.Lamp l = d.data.lamps.get(i);
-            pr.lights.get(i).setLocalPosition(world(st, l.pos));
-            if (l.spot) pr.lights.get(i).setLocalRotation(api(mul(qs, fromTo(new float[] { 0, 0, 1 }, l.dir))));   // Spot leuchtet entlang +Z
+            float[] lp = l.pos, ld = l.dir;
+            if (pr.kids.contains(pr.lights.get(i))) continue;   // haengt am Kopf
+            pr.lights.get(i).setLocalPosition(world(st, lp));
+            if (l.spot) pr.lights.get(i).setLocalRotation(api(mul(qs, fromTo(new float[] { 0, 0, 1 }, ld))));   // Spot leuchtet entlang +Z
         }
         for (GameObject go : pr.colliders) {
             go.setLocalPosition(st.x, st.y, st.z);
@@ -251,6 +338,7 @@ final class ModelRuntime {
     }
 
     static float animAngle(Station st, ModelData.Anim a) {
+        if ("tilt".equals(a.type)) return st.tilt;
         if ("rotate".equals(a.type)) return rotAngle(st.rotTime, a);
         if ("swing".equals(a.type)) {
             Float o = st.seqAngle.get(a.group);

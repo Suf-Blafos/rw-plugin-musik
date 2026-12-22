@@ -36,6 +36,30 @@ final class Station {
     String trackKey = "";      // aktueller Titel
     String failedTrack;        // Titel, der beim Client nicht abspielbar war (nur einmal ueberspringen)
     long elapsedMs;            // Position im aktuellen Titel (beim Anhalten/Speichern)
+    // Discokugel
+    static final int LIGHT_AUTO = 0, LIGHT_BEAT = 1, LIGHT_LOUD = 2;
+    int lightLevel = 100;      // Lichtstaerke in % (10-500)
+    int lightMode = LIGHT_AUTO;
+    int lightEvery = 1;        // Lichtwechsel nur bei jedem n-ten Schlag (1, 2, 4, 8, 16)
+    boolean lightShift;        // Lichtwechsel um einen halben Schlag versetzt
+    int lightQuality = 2;      // 2 = hoch (3 Farben mit Schatten), 1 = mittel (1 Licht), 0 = niedrig (keine Lichtpunkte)
+    int linkedTo = -1;
+    // Strahler
+    float tilt;                // Neigung des Kopfes (Grad, + = nach oben)
+    int beamAngle = 30;        // Oeffnungswinkel des Lichtkegels (Grad)
+    boolean beamVisible;       // Lichtkegel in der Luft sichtbar (kostet Leistung)
+    int colorMode;             // 0 = alle gleiche Farbe, 1 = wechselnd (jeder Strahler eine andere)
+    static final int SWING_OFF = 0, SWING_SAME = 1, SWING_COUNTER = 2, SWING_WAVE = 3;
+    int swingMode = SWING_OFF; // Strahler: Kopf hebt und senkt sich im Takt (aus / gemeinsam / gegenlaeufig / Welle)
+    int swingDeg = 15;         // Schwenk nach oben und unten, Grad um die eingestellte Neigung
+    boolean groupEdit = true;  // Strahler: Einstellungen gelten fuer alle gekoppelten Strahler gemeinsam
+    boolean chase;             // Lauflicht: die gekoppelten Strahler leuchten nacheinander
+    int glowColor = -1;        // Leuchtkugel: Farbe der Leuchtpunkte 0xRRGGBB (-1 = Werkseinstellung des Modells)
+    boolean glowSync;          // Leuchtpunkte wechseln mit den Lichtern die Farbe
+    final java.util.Map<String, String> glowKeys = new java.util.HashMap<>();   // Laufzeit: zuletzt gesendete Leuchtfarbe je Material
+    boolean autoLink = true;   // koppelt sich selbst an eine spielende Anlage in der Naehe
+    int sparkBeat = -2;        // Laufzeit: zuletzt gezeigter Schlag der funkelnden Plaettchen
+    long sparkAt;         // gekoppelt an diese Anlage (folgt Titel und Takt, eigener Ton aus)
 
     Station copy() {
         Station s = new Station();
@@ -43,6 +67,8 @@ final class Station {
         s.x = x; s.y = y; s.z = z; s.yaw = yaw; s.scale = scale;
         s.radius = radius; s.volume = volume; s.mode = mode; s.shared = shared;
         s.playing = playing; s.trackKey = trackKey; s.playlist = playlist; s.elapsedMs = elapsedMs;
+        s.lightLevel = lightLevel; s.lightMode = lightMode; s.lightShift = lightShift; s.lightEvery = lightEvery;
+        s.tilt = tilt; s.beamAngle = beamAngle; s.beamVisible = beamVisible; s.colorMode = colorMode; s.chase = chase; s.swingMode = swingMode; s.swingDeg = swingDeg; s.groupEdit = groupEdit; s.autoLink = autoLink; s.glowColor = glowColor; s.glowSync = glowSync; s.lightQuality = lightQuality; s.linkedTo = linkedTo;
         return s;
     }
 
@@ -57,6 +83,7 @@ final class Station {
     final Set<Integer> listeners = new HashSet<>();        // Spieler im Hoerradius
     final Map<Integer, ModelRuntime.Parts> parts = new HashMap<>();
     final Map<Integer, Sound> sounds = new HashMap<>();
+    final Map<Integer, Long> radioRetry = new HashMap<>();   // Internetradio abgebrochen: erst ab dann neu starten (je Spieler)
     final Map<Integer, String> soundTrack = new HashMap<>();
     final Map<String, MaterialAsset> ownMats = new HashMap<>();   // eigene Kopien animierter Materialien
     int editingBy = -1;

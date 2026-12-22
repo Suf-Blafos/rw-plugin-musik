@@ -35,6 +35,12 @@ public final class ModelData {
         public float alpha = 1f;    // < 1: durchsichtig (Glas), aus "d" in der .mtl
         public String normal;       // Normal-Map (Oberflaechenrelief, z. B. Holzmaserung), aus "map_Bump" in der .mtl
         public float normalStrength = 1f;
+        // optional aus der .anim ("matprops"): Oberflaeche genauer festlegen
+        public float metallic = -1f;    // -1 = automatisch (chrom/alu)
+        public float smooth = -1f;      // -1 = aus shine
+        public int construction = -1;   // Bautextur des Spiels (TextureAsset.loadConstructionTexture), statt eigener Textur
+        public float texScale = -1f;    // Texturskalierung (0 = einfarbig, nur die Grundfarbe der Textur)
+        public float[] tint;            // Einfaerbung (z. B. sehr helles Grau -> wirkt wie Chrom)
     }
 
     /** Lichtquelle im Modell (z. B. Innenbeleuchtung der Jukebox), leuchtet nur waehrend Musik laeuft. */
@@ -47,6 +53,9 @@ public final class ModelData {
         public float[] dir = { 0f, -1f, 0f };
         public float angle = 90f;
         public boolean shadows;        // Schatten: Licht scheint nicht durch Waende des Modells
+        public int shadowRes = 256;
+        public String role = "";       // Discokugel: "beat" (Farbe im Takt), sonst leer
+        public String follow;          // bewegt sich mit dieser Gruppe (z. B. Kopf des Strahlers, Neigung)    // Aufloesung der Schattenkarte (Discokugel: hoeher fuer scharfe Lichtpunkte)
     }
 
     public static final class Part {
@@ -122,6 +131,13 @@ public final class ModelData {
     public int triangles;
     public boolean wall;           // haengt an der Wand (Rueckseite bei z = 0)
     public float changeDelay;      // Sekunden Wechsel-Animation, bevor der naechste Titel startet
+    public boolean disco;
+    Map<?, ?> matProps;            // aus der .anim: Oberflaeche einzelner Materialien          // Discokugel: Lichter werden von der Lichtshow gesteuert
+    public boolean ceiling;        // haengt an der Decke (Ursprung = Deckenunterseite)
+    public boolean spotlight;      // Strahler: Spotlicht, Farbe/Helligkeit von der Lichtshow, Kegel und Neigung je Anlage
+    public boolean hidden;         // nicht in der Geraeteliste (Variante, wird automatisch gewaehlt)
+    public String ceilingVariant, floorVariant, wallVariant;   // Variante fuer Decke, Boden, Wand
+    public float defaultTilt;      // Grundneigung des Kopfes (Grad)
 
     /** Mitte des Modells (Quelle des Klangs). */
     public float[] centre() {
@@ -240,6 +256,16 @@ public final class ModelData {
                 md.changer = ch;
             }
             md.changeDelay = Json.num(root.get("changeDelay"), 0f);
+            md.disco = Boolean.TRUE.equals(root.get("disco"));
+            Object mp = root.get("matprops");
+            if (mp instanceof Map) md.matProps = (Map<?, ?>) mp;          // wird nach dem Lesen der .mtl angewendet
+            md.ceiling = Boolean.TRUE.equals(root.get("ceiling"));
+            md.spotlight = Boolean.TRUE.equals(root.get("spotlight"));
+            md.hidden = Boolean.TRUE.equals(root.get("hidden"));
+            md.ceilingVariant = root.get("ceilingVariant") == null ? null : Json.str(root.get("ceilingVariant"), null);
+            md.floorVariant = root.get("floorVariant") == null ? null : Json.str(root.get("floorVariant"), null);
+            md.wallVariant = root.get("wallVariant") == null ? null : Json.str(root.get("wallVariant"), null);
+            md.defaultTilt = Json.num(root.get("defaultTilt"), 0f);
             for (Object o : Json.list(root.get("lights"))) {
                 @SuppressWarnings("unchecked")
                 Map<String, Object> lo = (Map<String, Object>) o;
@@ -254,6 +280,9 @@ public final class ModelData {
                 if (mirrorX) l.dir[0] = -l.dir[0];
                 l.angle = Json.num(lo.get("angle"), 90f);
                 l.shadows = Boolean.TRUE.equals(lo.get("shadows"));
+                l.shadowRes = (int) Json.num(lo.get("shadowRes"), 256f);
+                l.role = Json.str(lo.get("role"), "");
+                l.follow = lo.get("follow") == null ? null : Json.str(lo.get("follow"), null);
                 md.lamps.add(l);
             }
             for (Object o : Json.list(root.get("colliders"))) {
@@ -322,7 +351,7 @@ public final class ModelData {
         for (Map.Entry<String, List<int[]>> e : tris.entrySet()) {
             String[] gm = e.getKey().split("\u0000", 2);
             Anim a = md.anims.get(gm[0]);
-            float[] pivot = (a != null && ("rotate".equals(a.type) || "swing".equals(a.type) || "step".equals(a.type) || "changer".equals(a.type) || "needle".equals(a.type))) ? a.pivot : new float[3];
+            float[] pivot = (a != null && ("rotate".equals(a.type) || "swing".equals(a.type) || "step".equals(a.type) || "changer".equals(a.type) || "needle".equals(a.type) || "tilt".equals(a.type))) ? a.pivot : new float[3];
             if (!md.mats.containsKey(gm[1])) {
                 Mat m = new Mat();
                 m.name = gm[1];
@@ -360,6 +389,18 @@ public final class ModelData {
         if (md.colliders.isEmpty()) {         // ohne Angabe: ein Quader um das ganze Modell
             float[] c = md.centre();
             md.colliders.add(new float[] { c[0], c[1], c[2], md.max[0] - md.min[0], md.max[1] - md.min[1], md.max[2] - md.min[2] });
+        }
+        if (md.matProps != null) {
+            for (Map.Entry<?, ?> pe : md.matProps.entrySet()) {
+                Mat mt = md.mats.get(String.valueOf(pe.getKey()));
+                if (mt == null || !(pe.getValue() instanceof Map)) continue;
+                Map<?, ?> pv = (Map<?, ?>) pe.getValue();
+                mt.metallic = Json.num(pv.get("metallic"), -1f);
+                mt.smooth = Json.num(pv.get("smooth"), -1f);
+                mt.construction = (int) Json.num(pv.get("construction"), -1f);
+                mt.texScale = Json.num(pv.get("scale"), -1f);
+                if (pv.get("color") != null) mt.tint = Json.vec(pv.get("color"), 3);
+            }
         }
         return md;
     }

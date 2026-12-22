@@ -1,23 +1,38 @@
 # Musik – Musikanlagen für Rising World / Music stations for Rising World
 
-Plugin für [Rising World](https://www.rising-world.net) (aktuelle Unity-Version; Plugins werden über die Java-Plugin-API geschrieben): 13 animierte Musikanlagen, Player-Fenster, Playlists, Hörradius. **Keine Musik enthalten.**
-Plugin for Rising World (current Unity version; plugins are written with the Java Plugin API): 13 animated music stations, player window, playlists, hearing radius. **No music included.**
+Plugin für [Rising World](https://www.rising-world.net) (aktuelle Unity-Version; Plugins werden über die Java-Plugin-API geschrieben): 14 animierte Musikanlagen, Lichtshow (Discokugel, Leuchtkugel, Strahler), Internetradio, Player-Fenster, Playlists, Hörradius. **Keine Musik enthalten.**
+Plugin for Rising World (current Unity version; plugins are written with the Java Plugin API): 14 animated music stations, light show (disco ball, glow ball, spotlight), internet radio, player window, playlists, hearing radius. **No music included.**
 
 **Download:** [https://github.com/Suf-Blafos/rw-plugin-musik/releases/latest](https://github.com/Suf-Blafos/rw-plugin-musik/releases/latest) → `Musik.zip`
 
-[Deutsch](#musik-102--musikanlagen-für-rising-world) · [English](#musik-102--music-stations-for-rising-world) · [Quellcode / Source code](#quellcode--source-code)
+[Deutsch](#musik-105--musikanlagen-für-rising-world) · [English](#musik-105--music-stations-for-rising-world) · [Quellcode / Source code](#quellcode--source-code)
 
 ---
 
-## Musik 1.04 – Musikanlagen für Rising World
+## Musik 1.05 – Musikanlagen für Rising World
 
-Mit diesem Plugin stellst du echte Musikanlagen in deine Welt. Anlage anschauen, F drücken und im Player-Fenster bedienen. Die Musik hört nur, wer in der Nähe ist. Solange man eine laufende Anlage hört, schweigt die Spielmusik – Schritte, Wind und Tiere bleiben hörbar.
+Mit diesem Plugin stellst du echte Musikanlagen in deine Welt. Anlage anschauen, F drücken und im Menü bedienen. Die Musik hört nur, wer in der Nähe ist. Solange man eine laufende Anlage hört, schweigt die Spielmusik – Schritte, Wind und Tiere bleiben hörbar.
 
 Das Plugin läuft im Einzelspieler und auf Multiplayer-Servern.
 
-### Neu in Version 1.04
+### Neu in Version 1.05
 
 **Benötigt Rising World ab 0.9.4.5.**
+
+- **Neues Menü:** ein großes Fenster mit festem Menü links, nur der Inhalt rechts wechselt. F öffnet MP3 oder Internetradio, je nachdem, was gerade läuft, `/music` öffnet „Alle Anlagen“.
+- **Lichtshow** mit drei neuen Geräten, deren Licht im Takt der Musik wechselt (der Takt jedes Titels wird beim ersten Abspielen einmal bestimmt):
+  - **Discokugel:** Spiegelkugel an der Decke, drei farbige Lichter mit Schatten werfen viele Lichtpunkte in den Raum.
+  - **Leuchtkugel:** silberne Kugel mit warm leuchtenden, runden Punkten – Farbe einstellbar, auf Wunsch wechselnd mit den Lichtern.
+  - **Strahler:** Bühnenstrahler für Boden, Wand oder Decke (automatisch), Lichtkegel 10–90°, neigbar, Lauflicht, sichtbarer Lichtkegel; koppelt sich automatisch an eine spielende Anlage in der Nähe (bis 10 je Anlage). Der Kopf bewegt sich auf Wunsch im Takt – gemeinsam, gegenläufig oder als Welle; „Gemeinsam einstellen“ gilt für alle gekoppelten Strahler.
+- Alle drei spielen selbst Musik oder werden mit einer Anlage im Umkreis gekoppelt (ab Werk bis 100 m).
+- Seite „Lichtshow“: Lichtstärke bis 500 %, Modus (Automatisch / Im Takt / Lautstärke), Wechsel jeden 1.–16. Schlag. „Meine Einstellungen“: eigene Lichtstärke, Blitzeffekte aus (bei Lichtempfindlichkeit), Internetradio und Sprache – nur für einen selbst.
+- **Internetradio:** Der Admin trägt Sender ein, das Plugin prüft sie (nur http/https, Weiterleitungen geprüft, Playlists aufgelöst, MP3/OGG), der Admin gibt jeden Sender mit Häkchen frei. Laufender Titel wird angezeigt, sofern der Sender ihn mitschickt. Spieler bestätigen vor dem ersten Hören einmal, dass der Sender ihre IP-Adresse sieht; `/music aus` / `/music an` schaltet das Radio für sich ab und an.
+- **Serverweit abspielen** (nur Admin, nur Radio): ein Sender für alle Spieler auf dem Server, alle anderen Anlagen verstummen solange.
+- **MP3-Freigabe durch den Admin** (einmalig, mit Häkchen, Name und Steam-ID automatisch); später bestätigt er beim Einlesen nur neue Titel; die Bestätigung durch jeden Spieler ist jetzt optional (ab Werk aus).
+- **Admin-Seite** mit allen Einstellungen, **Alle Anlagen** (nächste zuerst) mit Bedienen, Verschieben und Löschen.
+- Modelle überarbeitet: Orgel ohne Lücken, weniger Flimmern an Radio und Stereoanlage.
+
+### Neu in Version 1.04
 
 - Fortschrittsbalken im Player-Fenster mit gespielter Zeit und Gesamtlänge; ein Klick auf den Balken springt an diese Stelle (für alle Zuhörer).
 - Nachzügler steigen synchron ein: Sobald der Titel beim Spieler wirklich läuft, wird der Ton an die Uhr der Anlage angeglichen.
@@ -43,7 +58,7 @@ Das Plugin läuft im Einzelspieler und auf Multiplayer-Servern.
 - TV wird jetzt mit 150 % aufgestellt.
 - Update von 1.0 oder 1.01: Musik.jar, models und icons ersetzen, die Musik bleibt einfach liegen (siehe „Update“ weiter unten).
 
-### Die 13 Geräte
+### Die 17 Geräte
 
 Jedes Gerät hat eigene Animationen, die nur laufen, solange Musik spielt:
 
@@ -59,15 +74,18 @@ Jedes Gerät hat eigene Animationen, die nur laufen, solange Musik spielt:
 - TV: großer Wandbildschirm mit Playlist, laufendem Titel und den nächsten 5 Titeln
 - Jukebox: Regal mit 16 Singles und einem Greifarm. Bei jedem Titelwechsel hebt der Tonarm ab, der Arm stellt die Platte ins Regal zurück, holt eine neue und legt sie auf – erst dann startet das Lied. Dazu ein Farbbogen mit weichen Übergängen und eine warme Innenbeleuchtung.
 - Spieluhr (neu): Der Deckel klappt auf, die Ballerina fährt aus einer Öffnung im Boden hoch und dreht sich, Spielwalze und Aufziehschlüssel drehen sich mit, innen leuchtet ein dezentes Licht.
-- Orgel / Orgel Holz (neu): barocke Kabinettorgel mit Pfeifenprospekt, zwei Manualen und Pedal. Die Tasten bewegen sich, als würde jemand spielen, eine Messing-Notenleuchte beleuchtet Noten und Tasten. Eine Bank gibt es bewusst nicht, die kann man passend selbst bauen.
+- Discokugel (neu): Spiegelkugel an der Decke, dreht sich, Lichtpunkte im Takt
+- Leuchtkugel (neu): silberne Kugel mit warm leuchtenden Punkten, runde Lichtpunkte im Takt
+- Strahler (neu): Bühnenstrahler für Boden, Wand oder Decke, Lichtkegel im Takt
+- Orgel / Orgel Holz: barocke Kabinettorgel mit Pfeifenprospekt, zwei Manualen und Pedal. Die Tasten bewegen sich, als würde jemand spielen, eine Messing-Notenleuchte beleuchtet Noten und Tasten. Eine Bank gibt es bewusst nicht, die kann man passend selbst bauen.
 
 ### Bedienung
 
-- F auf eine Anlage öffnet das Player-Fenster: links die Playlists und „Musik neu einlesen“, in der Mitte die Titelliste (Klick spielt den Titel), unten „Jetzt läuft“, Zurück, Abspielen/Pause, Stopp, Weiter, Lautstärke und die Wiedergabe-Modi. Nochmal F oder X schließt das Fenster.
+- F auf eine Anlage öffnet das Menü: links stehen immer alle Seiten, rechts der Inhalt. „Musik (MP3)“ zeigt Playlists, Titelliste (Klick spielt den Titel) und „Jetzt läuft“ mit Fortschrittsbalken, Lautstärke und Wiedergabe-Modi. Nochmal F, X oder ESC schließt das Fenster.
 - Haben mehrere Spieler das Fenster derselben Anlage offen, sehen alle jede Änderung sofort.
-- Verwaltung der Anlage (Knopf im Fenster, nur Besitzer und Admin): Radius, Nutzungsrechte (nur ich / alle), Anlage bearbeiten, Übersicht der Anlagen, Plugin-Einstellungen.
-- /music öffnet die Übersicht: neue Anlage aufstellen, eigene Anlagen ansehen, Musikliste.
-- Im Editor setzt du die Anlage per Pfeiltasten. Du kannst sie drehen, die Größe einstellen (30–400 %) und Hörradius sowie Lautstärke festlegen. Wandgeräte setzt du direkt ans Fadenkreuz.
+- Anlage einstellen (nur Besitzer und Admin): Hörradius, Lautstärke, wer bedienen darf, verschieben, drehen, Gerät und Größe ändern, löschen.
+- /music öffnet „Alle Anlagen“ (Spieler: „Meine Anlagen“). „Neue Anlage“ links stellt eine weitere auf.
+- Im Editor setzt du die Anlage per Pfeiltasten. Du kannst sie drehen, die Größe einstellen (30–500 %) und Hörradius sowie Lautstärke festlegen. Wandgeräte setzt du direkt ans Fadenkreuz.
 
 ### Rechte
 
@@ -87,7 +105,7 @@ Jedes Gerät hat eigene Animationen, die nur laufen, solange Musik spielt:
 
 ### Einstellungen
 
-Admins ändern die Einstellungen im Spiel (Verwaltung der Anlage > Plugin-Einstellungen) oder in settings.properties:
+Admins ändern die Einstellungen im Spiel (Menü > Admin) oder in settings.properties:
 
 - maxPerPlayer (3): Anlagen pro erlaubtem Spieler
 - allowAll (false): jeder Spieler darf Anlagen aufstellen
@@ -101,6 +119,8 @@ Admins ändern die Einstellungen im Spiel (Verwaltung der Anlage > Plugin-Einste
 - lightIntensity (1.0): Innenlicht der Jukebox (0 = aus)
 - scale.<Modell>: Grundgröße je Gerät, z. B. scale.TV=1.5
 - scrollLists (true): Listen im Player-Fenster mit Scrollbalken, false = Blättern
+- linkRadius (100): Kugeln und Strahler koppeln bis zu dieser Entfernung (m)
+- playerConsent (false): jeder Spieler muss beim ersten Verwenden selbst bestätigen
 
 ### Installation
 
@@ -110,13 +130,15 @@ Admins ändern die Einstellungen im Spiel (Verwaltung der Anlage > Plugin-Einste
 
 Eine ausführliche Anleitung liegt bei (ANLEITUNG.txt / INSTRUCTIONS.txt).
 
-### Update von 1.0 oder 1.01
+### Update
 
 Die Musik muss dafür nicht neu hochgeladen werden:
 
 - Spiel bzw. Server stoppen.
 - Aus dem Zip nur Musik.jar sowie die Ordner models, icons und sounds nach Plugins\Musik kopieren und die vorhandenen Dateien überschreiben.
-- Den Ordner music sowie settings.properties, zustimmungen.properties und den Ordner stations nicht anfassen. Darin liegen deine Musik, die Einstellungen, die Bestätigungen und die aufgestellten Anlagen.
+- Den Ordner music sowie settings.properties, zustimmungen.properties, musik_geprueft.properties, radio_sender.properties und die Ordner stations und takt nicht anfassen. Darin liegen deine Musik, die Einstellungen, die Freigaben, die Radiosender und die aufgestellten Anlagen.
+- Mit OZ Tools (Plugin Manager) geht das Update automatisch; der Ordner music bleibt dabei unangetastet.
+- Nach dem Update auf 1.05 fragt das Plugin den Admin beim ersten F bzw. /music einmal nach der MP3-Freigabe.
 - Spiel bzw. Server starten. Alle Anlagen sind wieder da und spielen wie vorher.
 
 ### Texturen
@@ -129,7 +151,7 @@ Dieses Plugin ist ein reiner Abspieler und enthält keine Musik. Welche Musik ab
 
 Auf Multiplayer-Servern darf nur lizenzierte Musik abgespielt werden, deren Lizenz die Wiedergabe für andere Spieler erlaubt.
 
-Jeder Spieler muss beim ersten Verwenden im Spiel bestätigen, dass er die Verantwortung für die Wiedergabe übernimmt. Die Bestätigungen werden mit Datum und Name gespeichert.
+Der Administrator gibt die MP3-Musik einmalig im Spiel frei (mit Häkchen; Name, Steam-ID und Datum werden lokal gespeichert). Optional kann er verlangen, dass auch jeder Spieler beim ersten Verwenden bestätigt. Internetradio-Sender gibt der Admin einzeln frei; es werden keine Sender mitgeliefert, und nichts wird online gespeichert.
 
 Ich stelle nur den Player zur Verfügung und übernehme, soweit gesetzlich zulässig, keine Haftung für die Nutzung. Das Plugin wird ohne Gewähr bereitgestellt.
 
@@ -142,15 +164,30 @@ SUF
 
 ---
 
-## Musik 1.04 – Music stations for Rising World
+## Musik 1.05 – Music stations for Rising World
 
-This plugin adds real music stations to your world. Look at a station, press F and control it in the player window. Only players nearby hear the music. While you hear a running station, the game music is muted – footsteps, wind and animals stay audible.
+This plugin adds real music stations to your world. Look at a station, press F and control it in the menu. Only players nearby hear the music. While you hear a running station, the game music is muted – footsteps, wind and animals stay audible.
 
 The plugin works in singleplayer and on multiplayer servers.
 
-### New in version 1.04
+### New in version 1.05
 
 **Requires Rising World 0.9.4.5 or newer.**
+
+- **New menu:** one large window with a fixed menu on the left, only the content on the right changes. F opens MP3 or internet radio, depending on what is playing, `/music` opens "All stations".
+- **Light show** with three new devices whose light changes to the beat of the music (the beat of every track is analysed once on first play):
+  - **Disco ball:** mirror ball on the ceiling, three coloured lights with shadows cast many light spots into the room.
+  - **Glow ball:** silver ball with warmly glowing round dots – colour adjustable, optionally changing with the lights.
+  - **Spotlight:** stage spotlight for floor, wall or ceiling (automatic), beam 10–90°, tiltable, chaser, visible beam; links itself to a playing station nearby (up to 10 per station). Optionally the head moves to the beat – together, opposite or as a wave; "Set up together" applies to all linked spotlights.
+- All three play music themselves or are linked to a station in range (up to 100 m by default).
+- "Light show" page: brightness up to 500 %, mode (automatic / to the beat / by volume), change every 1st–16th beat. "My settings": own brightness, flash effects off (for light sensitivity), internet radio and language – only for yourself.
+- **Internet radio:** the admin adds stations, the plugin checks them (http/https only, redirects checked, playlists resolved, MP3/OGG), the admin approves each station with a tick box. The current title is shown if the station sends it. Players confirm once before listening that the station sees their IP address; `/music off` / `/music on` turns the radio off and on for themselves.
+- **Play server-wide** (admin only, radio only): one station for all players on the server, all other stations go silent meanwhile.
+- **MP3 approval by the admin** (once, with a tick box, name and Steam ID filled in automatically); later only new tracks are confirmed when rescanning; confirmation by every player is now optional (off by default).
+- **Admin page** with all settings, **All stations** (nearest first) with Operate, Move and Delete.
+- Models improved: organ without gaps, less flicker on the vintage radio and stereo.
+
+### New in version 1.04
 
 - Progress bar in the player window with elapsed time and total length; clicking the bar jumps to that point (for all listeners).
 - Latecomers join in sync: as soon as the track is really playing on their side, the audio is aligned with the station's clock.
@@ -176,7 +213,7 @@ The plugin works in singleplayer and on multiplayer servers.
 - The TV is now placed at 150 %.
 - Update from 1.0 or 1.01: replace Musik.jar, models and icons, your music simply stays in place (see "Updating" further below).
 
-### The 13 devices
+### The 17 devices
 
 Each device has its own animations, which only run while music is playing:
 
@@ -192,15 +229,18 @@ Each device has its own animations, which only run while music is playing:
 - TV: large wall screen with playlist, current title and the next 5 tracks
 - Jukebox: rack with 16 singles and a robot arm. On every track change the tonearm lifts, the arm puts the record back in the rack, fetches a new one and places it on the platter – only then does the song start. It also has a colour arch with smooth fades and warm interior lighting.
 - Music box (new): the lid opens, the ballerina rises from an opening in the floor and spins, the cylinder and winding key turn along, and a soft light glows inside.
-- Organ / Organ (wood) (new): baroque cabinet organ with a pipe front, two manuals and pedals. The keys move as if someone were playing, and a brass lamp lights up the music and keys. There is deliberately no bench, so you can build a matching one yourself.
+- Disco ball (new): mirror ball on the ceiling, rotates, light spots to the beat
+- Glow ball (new): silver ball with warmly glowing dots, round light spots to the beat
+- Spotlight (new): stage spotlight for floor, wall or ceiling, beam to the beat
+- Organ / Organ (wood): baroque cabinet organ with a pipe front, two manuals and pedals. The keys move as if someone were playing, and a brass lamp lights up the music and keys. There is deliberately no bench, so you can build a matching one yourself.
 
 ### Usage
 
-- F on a station opens the player window: playlists and "Rescan music" on the left, the track list in the middle (click to play), "Now playing", previous, play/pause, stop, next, volume and the play modes at the bottom. F again or X closes the window.
+- F on a station opens the menu: all pages are always listed on the left, the content is on the right. "Music (MP3)" shows playlists, the track list (click to play) and "Now playing" with a progress bar, volume and play modes. F again, X or ESC closes the window.
 - If several players have the window of the same station open, everyone sees every change immediately.
-- Station management (button in the window, owner and admin only): radius, usage rights (only me / everyone), edit station, station overview, plugin settings.
-- /music opens the overview: place a new station, view your own stations, music list.
-- In the editor you position the station with the arrow keys. You can rotate it, set the size (30–400 %) and adjust hearing radius and volume. Wall devices snap to the crosshair.
+- Station settings (owner and admin only): hearing radius, volume, who may operate it, move, rotate, change device and size, delete.
+- /music opens "All stations" (players: "My stations"). "New station" on the left places another one.
+- In the editor you position the station with the arrow keys. You can rotate it, set the size (30–500 %) and adjust hearing radius and volume. Wall devices snap to the crosshair.
 
 ### Permissions
 
@@ -220,7 +260,7 @@ Each device has its own animations, which only run while music is playing:
 
 ### Settings
 
-Admins change the settings in game (Station management > Plugin settings) or in settings.properties:
+Admins change the settings in game (menu > Admin) or in settings.properties:
 
 - maxPerPlayer (3): stations per allowed player
 - allowAll (false): every player may place stations
@@ -234,6 +274,8 @@ Admins change the settings in game (Station management > Plugin settings) or in 
 - lightIntensity (1.0): jukebox interior light (0 = off)
 - scale.<Model>: default size per device, e.g. scale.TV=1.5
 - scrollLists (true): lists in the player window with scroll bars, false = pages
+- linkRadius (100): balls and spotlights link up to this distance (m)
+- playerConsent (false): every player has to confirm on first use themselves
 
 ### Installation
 
@@ -243,13 +285,15 @@ Admins change the settings in game (Station management > Plugin settings) or in 
 
 A detailed manual is included (INSTRUCTIONS.txt / ANLEITUNG.txt).
 
-### Updating from 1.0 or 1.01
+### Updating
 
 You do not need to upload your music again:
 
 - Stop the game or server.
 - From the zip, copy only Musik.jar and the folders models, icons and sounds into Plugins\Musik and overwrite the existing files.
-- Leave the music folder, settings.properties, zustimmungen.properties and the stations folder untouched. They contain your music, settings, confirmations and placed stations.
+- Leave the music folder, settings.properties, zustimmungen.properties, musik_geprueft.properties, radio_sender.properties and the stations and takt folders untouched. They contain your music, settings, approvals, radio stations and placed stations.
+- With OZ Tools (Plugin Manager) the update is automatic; the music folder is left untouched.
+- After updating to 1.05 the plugin asks the admin once for the MP3 approval on the first F or /music.
 - Start the game or server. All stations are back and play as before.
 
 ### Textures
@@ -262,7 +306,7 @@ This plugin is a player only and contains no music. The administrator alone deci
 
 On multiplayer servers, only licensed music may be played whose licence allows playback to other players.
 
-Every player must confirm in game on first use that they take responsibility for playback. Confirmations are stored with date and name.
+The administrator approves the MP3 music once in game (with a tick box; name, Steam ID and date are stored locally). Optionally they can require every player to confirm on first use as well. Internet radio stations are approved by the admin one by one; no stations are included, and nothing is stored online.
 
 I only provide the player and accept no liability for its use, to the extent permitted by law. The plugin is provided as is, without warranty.
 

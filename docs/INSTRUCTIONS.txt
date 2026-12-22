@@ -1,4 +1,4 @@
-MUSIK 1.04 - INSTRUCTIONS   (Deutsch: ANLEITUNG.txt)
+MUSIK 1.05 - INSTRUCTIONS   (Deutsch: ANLEITUNG.txt)
 by SUF - the program code was created with the help of Claude (AI by Anthropic)
 ============================================================
 
@@ -11,14 +11,57 @@ LEGAL NOTICE / DISCLAIMER - PLEASE READ FIRST
  - By putting music into the music folder and by playing it, the administrator or player confirms that they hold the
    necessary rights and take responsibility for playing it.
  - The administrator is liable for the music played on their server.
- - Every player has to confirm this in game on first use (first /music or first F on a station). Without
-   confirmation the plugin stays locked for them. Confirmations are stored with date and name in
-   Plugins\Musik\zustimmungen.properties.
+ - From 1.05 the administrator approves the MP3 music once for the whole server (tick box in game, name and
+   Steam ID are filled in automatically). Until then MP3 music stays off. It is stored locally in
+   Plugins\Musik\zustimmungen.properties (nothing online). When new MP3s are added later, the admin only confirms
+   those on rescanning; until then only the new tracks stay off.
+ - Optionally the admin can additionally require every player to confirm on first use
+   (Admin > "Every player must confirm", off by default).
+ - Internet radio: every station has to be checked and approved by the admin one by one with a tick box. The
+   admin thereby confirms being entitled to play the station to other players (licence). No stations are included.
  - The author (SUF) only provides the player and accepts - to the extent permitted by law - no liability for the use
    of the plugin, in particular not for infringements caused by played content. The plugin is provided "as is",
    without warranty.
 
-NEW IN VERSION 1.04   (requires Rising World 0.9.4.5 or newer)
+NEW IN VERSION 1.05   (requires Rising World 0.9.4.5 or newer)
+ - New menu: one large window with a fixed menu on the left, only the content on the right changes. At the top the
+   pages of the station (Music, Internet radio, Light show, Station settings), below All stations, New station, My
+   settings and Admin. On the other pages a small player stays visible at the bottom left.
+   F opens MP3 or internet radio, depending on what is playing; /music opens "All stations".
+ - Light show: three new devices whose light changes to the beat of the music. The beat of every track is
+   analysed once in the background on first play and stored in the folder takt\ (not in the music folder).
+   Disco ball:  mirror ball on the ceiling, rotates; inside three coloured lights (red, green, blue) with shadows
+                that cast many coloured light spots on floor, walls and ceiling.
+   Glow ball:   silver ball with round, warmly glowing dots; same light technique as the disco ball, round light
+                spots. Colour of the dots adjustable (presets or R/G/B), optionally it changes with the lights.
+   Spotlight:   stage spotlight with yoke and four barn doors. Stands on the floor, hangs on the wall or from the
+                ceiling (chosen automatically when placing). Beam 10-90 degrees, tiltable head, colours all the
+                same or alternating, chaser, visible beam (off by default, costs performance). Links itself to a
+                playing station nearby (can be switched off), at most 10 per station.
+                Movement to the beat: the head swings up and down, several spotlights together, opposite or as a
+                wave. "Set up together": a change applies to all linked spotlights.
+ - All three also play music themselves or are linked to a station in range (up to 100 m by default): then
+   without their own sound, following track and beat of the other station.
+ - "Light show" page: brightness up to 500 %, light mode (automatic / to the beat / by volume), change (every 1st,
+   2nd, 4th, 8th or 16th beat), offset, quality (balls).
+ - "My settings" page (only on your own screen): own brightness, flash effects off (gentle colour changes only, for
+   light sensitivity), internet radio on/off for yourself, language. Visitors without operating rights get here
+   directly with F on a ball or spotlight.
+ - Internet radio: the admin adds stations (name and stream address), the plugin checks them, the admin approves
+   them with a tick box. "Internet radio" page: station list with scroll bar, current title
+   of the station (if the station sends it). Before listening the first time every player confirms once that the
+   station sees their IP address. With /music off and /music on everyone turns the radio off and on for themselves.
+ - Play server-wide (admin only, internet radio only): one station for all players on the server, audible
+   everywhere; all other stations go silent meanwhile. A confirmation is asked first.
+ - "Admin" page: everything on one page - MP3 approval, player confirmation, stations per player, hearing radius,
+   linking, game music, animations, radio stations and who may place stations.
+ - New music: on rescanning the admin only confirms tracks that are really new, the existing music keeps playing.
+ - "All stations": nearest first, with Operate, Move and Delete (asks first).
+ - Editor for placing is more transparent and smaller, so the preview is easy to see.
+ - Organ: mouldings, columns and pipes closed, top cover added. Vintage radio and stereo: less flicker.
+ - Default size of disco ball, glow ball and spotlight: 200 %.
+
+NEW IN VERSION 1.04
  - Progress bar in the player window with elapsed time and total length. Clicking the bar jumps to that point in
    the track - for all listeners of the station.
  - Players who come into range later join at the right point: as soon as the track is really playing on their
@@ -93,19 +136,24 @@ UPDATE (from 1.0 or 1.01)
 
 WHAT IS IT?
  Music stations for Rising World: stereo system, PA system, speaker (floor-standing), small speakers, horn speaker,
- vintage stereo (with record player), vintage radio, wall display, switch panel, TV, jukebox, music box and organ.
+ vintage stereo (with record player), vintage radio, wall display, switch panel, TV, jukebox, music box, organ -
+ and for the light show disco ball, glow ball and spotlight. Plus internet radio.
  Look at a station and press F: the player window with playlists, track list, "Now playing", duration, play modes
  and volume. Only
  players nearby hear the music. While you listen to a playing station, the game music is off (footsteps, wind,
  animals etc. remain).
 
-INSTALLATION   (Musik 1.04 requires Rising World 0.9.4.5 or newer)
+INSTALLATION   (Musik 1.05 requires Rising World 0.9.4.5 or newer)
  Single player/host: quit the game, copy the "Musik" folder into ...\RisingWorld\Plugins\ so that you get
                      ...\RisingWorld\Plugins\Musik\Musik.jar. Start the game.
  Server:             stop the server, copy the "Musik" folder into the server's Plugins folder, start the server.
  Update:             replace Musik.jar, models\, icons\ and sounds\. Keep stations\, music\ (with all subfolders),
-                     settings.properties and zustimmungen.properties (stations, music and playlists, settings,
-                     players' confirmations).
+                     takt\, settings.properties, zustimmungen.properties,
+                     musik_geprueft.properties, radio_sender.properties,
+                     radio_spieler.properties and licht_spieler.properties (stations, music and playlists,
+                     settings, approvals, radio stations).
+                     After updating to 1.05 the plugin asks the admin once for the MP3 approval on the first F or
+                     /music; until then MP3 music stays off.
  After an update:    better restart the server than use "refreshplugins" (open windows may show "null" texts).
  With OZ Tools:      servers running the "OZ Tools" plugin (0.35.0 or later) can check for and install Musik updates
                      in the Plugin Manager (/ozt config). Updates come from
@@ -116,7 +164,7 @@ INSTALLATION   (Musik 1.04 requires Rising World 0.9.4.5 or newer)
                      as described above there.
 
 QUICK START
- 1. Type /music in the chat (or F on a station > "Station management" > "Station overview") > "New station".
+ 1. Type /music in the chat (or F on a station) > "New station" on the left.
  2. The station appears at the crosshair. Choose the device with < >, move it with the arrow keys
     (page up/down = height), rotate, set size, hearing radius and volume > "Save".
  3. Look at the station and press F: the player window opens > Play. F again or X closes it.
@@ -152,30 +200,87 @@ DEVICES (animations only while music plays, except the antenna)
                    cylinder and key turn too, soft light inside                                (300 %)
  Organ / Organ (wood) baroque cabinet organ in church size (dark wood with gold, or mahogany); keys move as if played, two
                    desk lamp glows while music plays; no bench (build your own)                (190 %)
+ Disco ball        mirror ball on the ceiling, rotates; light spots to the beat                (200 %)
+ Glow ball         silver ball on the ceiling with warmly glowing dots; round light spots      (200 %)
+ Spotlight         stage spotlight for floor, wall or ceiling; beam to the beat; lens glows
+                   while music plays                                                           (200 %)
+ Balls: aim the crosshair at the ceiling. Spotlight: at floor, wall or ceiling - the matching mount is chosen
+ automatically.
 
-PLAYER WINDOW (F on a station)
+THE MENU (F on a station or /music)
+ The same menu is always on the left, the content on the right changes. Grey items are not available right now.
+ This station: Music (MP3) | Internet radio | Light show (balls and spotlights only) | Station settings (owner, admin)
+ General:      All stations (players: My stations) | New station | My settings | Admin (admins only)
+ Bottom left:  small player (on all pages except music and internet radio), language, version
+ F, X or ESC closes the window.
+
+PAGE "MUSIC (MP3)"
  Left:       playlists ("All tracks" and the subfolders of music) and "Rescan music" (at most every 10 s)
  Middle:     track list of the selected playlist; click a track to play it, the current one is highlighted
  Bottom:     "Now playing" with full title, artist, progress bar (elapsed / total, click the bar to jump to
              that point), Previous, Play/Pause, Stop, Next, volume - and +
  Modes:      Repeat playlist | Repeat song | Song once (then stop) | Playlist once (then stop) | Shuffle
  Jukebox:    while the record is being changed it shows "Changing record ..."
- Top:        "Station management" (owner and admin only), X closes the window
  If several players have the window of the same station open, everyone sees every change immediately.
  Long lists have a scroll bar (mouse wheel). If scrolling does not work: scrollLists=false (pages).
 
-STATION MANAGEMENT (button in the player window, a page of its own, owner and admin only)
- Hearing radius - / +
+PAGE "STATION SETTINGS" (owner and admin only)
+ Hearing radius and volume - / +
  Who may operate it: only me + admins / all players   "all players" = everyone, including visitors
- Edit station                      editor for exactly this station (position, rotation, device, size, radius, volume)
- Station overview                  players allowed to use /music: all their stations, new station, music list
- Plugin settings                   admin only: settings for all stations
- Back to player (top right), X or ESC closes the window
+ Move, rotate, device, size ...                       editor with a preview in the world
+ Delete this station                                  asks first
+
+PAGE "ALL STATIONS" (players: "My stations")
+ Nearest first, with distance, owner and current title. Operate (the menu then applies to this station), Move, Delete.
+
+PAGE "ADMIN" (admins only)
+ Music:      approval (by whom, when), waiting new tracks, rescan music, "Every player must confirm"
+ Stations:   stations per player, largest hearing radius, link lights up to
+ Playback:   game music while listening, animations
+ Radio:      remove approved stations, add a new station
+ Rights:     all players or only allowed players may place stations, allow / block players
 
 PERMISSIONS
  - Admins: everything, unlimited stations. Only the admin can put music files into the folder.
- - Allowed players (/music > Settings > Allow): up to 3 stations (adjustable).
- - Operating a station: owner and admins; when "Shared": every player.
+ - Allowed players (Admin > "Allowed players only" > allowed): up to 3 stations (adjustable).
+ - Operating a station: owner and admins; when set to "All players": every player.
+
+PAGE "LIGHT SHOW" (disco ball, glow ball and spotlight)
+ For the station (whoever may operate it, applies to all viewers):
+  Brightness 10-500 %, light mode automatic / to the beat / by volume, change every 1st/2nd/4th/8th/16th beat,
+  offset (half a beat, if a track sits "next to" the beat).
+  Balls: quality high (3 colours with light spots) / medium (1 colour) / low (coloured room light only).
+  Glow ball: glow colour (presets, R/G/B in steps of 15), "Colour follows lights".
+  Spotlight: beam 10-90 degrees, tilt -90 to +90 degrees, colours all the same / alternating, chaser,
+  visible beam (costs performance), link automatically.
+  Movement to the beat (spotlight): off / together / opposite / wave, swing 5-60 degrees around the tilt you set; the
+  speed follows "Change". Set up together: every change applies to all spotlights on the same station (the tilt only
+  for the same kind of mounting).
+  Linking: "Link to a station ..." lists the stations in range (admin setting "Link lights up to", 100 m by
+  default); when linked there is no own sound, the control buttons operate the linked station.
+ For yourself (page "My settings", saved): my brightness (visitors), flash effects on/off.
+ Note: light changes create no log lines. The glow ball dots with "Colour follows lights" create at most one
+ "REFRESH ASSET" line per second, with a fixed colour only on start/stop.
+ Light sensitivity: if you are sensitive to flashing lights, switch flash effects off under "My settings".
+
+INTERNET RADIO
+ Adding stations (admin only): "Internet radio" or "Admin" > "Add new station".
+  Enter name and stream address, "Check station":
+  - only http:// and https://, every redirect is checked, time and data limits
+  - playlists (.m3u/.pls) are resolved; the game plays MP3 and OGG streams (no AAC, no HLS/.m3u8)
+  - local network addresses give a warning (other players usually cannot reach them)
+  Then confirm with the tick box and save. Stored are name, address, format plus the admin's name and Steam ID
+  and the date - only locally in radio_sender.properties. Remove under "Admin".
+ Playing: "Internet radio" > click a station. Back/Next change the station. Shown are station
+  name, current title (if the station sends it, polled about every 20 s), format and "Approved by ... on ...".
+  Disco and glow balls run in gentle mode with radio (no beat).
+ Players: the sound goes directly from the station to the player - the station sees their IP address. So before
+  listening the first time a notice appears once; the sound only starts after "Listen to the radio". Turn it off
+  for yourself: /music off, back on: /music on (in the normal chat, not in the console) or under "My settings".
+ Play server-wide (admin only): under "Internet radio" > "Play server-wide ..." (after a
+  confirmation). The station can then be heard by all players everywhere, all other stations go silent. Only one
+  station at a time. In the chat everyone (also players joining later, once per session) gets the notice about
+  /music off. Stop with "Stop playing server-wide" or by stopping the station.
 
 MUSIC AND PLAYLISTS (admin only)
  - MP3 files go into the folder Plugins\Musik\music.
@@ -186,7 +291,9 @@ MUSIC AND PLAYLISTS (admin only)
  - Order within a playlist: by file name. For a fixed order put numbers in front:
    "01 - Title (Artist).mp3", "02 - ..." (the number is not shown).
  - If a song should be in several playlists, copy the file into each folder (players download each copy once).
- - New music: put the MP3 into the folder, then "Rescan music" in the player window. No restart needed.
+ - New music: put the MP3 into the folder, then "Rescan music" on the page "Music (MP3)". No restart needed.
+   The admin confirms the new tracks with one click (rights of use, public playback). This is remembered in
+   musik_geprueft.properties (file name and size); moving a file to another subfolder does not ask again.
  - Removing a track: delete the file and rescan. Stations playing it skip to the next track.
  - Folder renamed or deleted: stations using that playlist play "All tracks".
  - No limit. A track is only loaded when it is played and released after 10 minutes without use. Every player
@@ -225,8 +332,7 @@ PLAYBACK
  - With nobody nearby the station pauses and continues when someone arrives.
  - The state (playing, track, position) is kept across restarts.
 
-SETTINGS (F > Station management > Plugin settings or /music > Settings, or settings.properties while the server
-is stopped)
+SETTINGS (menu > Admin, or settings.properties while the server is stopped)
  maxPerPlayer=3            stations per allowed player
  allowAll=false            true = every player may place stations
  minRadius=3, maxRadius=60, defaultRadius=20, defaultVolume=0.8
@@ -241,6 +347,10 @@ is stopped)
  lightIntensity=1.0        jukebox interior light (0 = off, 2 = double)
  scale.<Model>=...         default size per model when placing (e.g. scale.Jukebox=2.0, scale.TV=1.5)
  scrollLists=true          lists in the player window with scroll bars; false = pages with arrow buttons
+ scrollStep=3.3            mouse wheel step in the lists
+ linkRadius=100            balls/spotlights link up to this distance (m)
+ playerConsent=false       true = every player has to confirm on first use themselves
+ serverWide=-1             station currently playing server-wide (set by the plugin)
  keyFallback=true, interactDistance=5, mirrorX=true, streamMusic=true, crosshairIcon=true, colliderLayer=-1
  Note: every light change is a small network packet ("REFRESH ASSET" in the server log). While playing only the
  jukebox arch (about 28/minute), the PA light strip (about 6/minute), the switch panel ticker and the wall

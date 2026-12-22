@@ -2,6 +2,7 @@
 Vorne = +Z, Ursprung = Mitte unten, Meter (1 m = 2 Bloecke).
 Animierte Teile liegen in eigenen Gruppen; die Beschreibung steht in <Name>.anim."""
 import math
+import random
 import numpy as np
 from geo import Mesh, mat, rounded_rect, NORMALS
 import geo
@@ -139,6 +140,9 @@ def feet(m, xs, zs, y=0.0, r=0.014, h=0.012, mm="gummi"):
 
 
 # ----------------------------------------------------------------------
+mat("st_silber", "kunststoff_weiss", 0.6, shine=0.1)     # Stereoanlage: Tasten/Schublade, mattes Silbergrau ohne Koernung
+
+
 def stereo_modern():
     m = Mesh()
     W, H, D = 0.30, 0.29, 0.27
@@ -162,14 +166,15 @@ def stereo_modern():
         x = -0.02 + i * 0.0085
         with m.group(f"balken_{i + 1}", type="bar", axis=[0, 1, 0], travel=-hb, rate=6.0, trigger="play"):
             m.rbox(x, wy0 + 0.004, zf + 0.0115, 0.006, hb, 0.002, 0.0005, "display_balken", seg=1)   # 5 mm hinter der Front
-    m.rbox(0, yb + 0.185, zfront + 0.003, 0.20, 0.010, 0.006, 0.002, "alu")
-    m.rbox(0, yb + 0.188, zfront + 0.009, 0.17, 0.003, 0.004, 0.001, "schwarz")
+    # CD-Schublade: eine geschlossene, matte Flaeche (der 3 mm schmale schwarze Schlitz zerfiel beim Bewegen in Striche)
+    m.rbox(0, yb + 0.180, zfront + 0.001, 0.20, 0.016, 0.012, 0.001, "st_silber", seg=1)
     kx, ky = 0.075, yb + 0.095
     m.lathe([kx, ky, zfront], Z, [(0.047, 0.0), (0.047, 0.004), (0.044, 0.006), (0.042, 0.002)], "led_blau", seg=40)
     m.knob([kx, ky, zfront], Z, 0.040, 0.026, "alu", cap="ring_alu", fillet=0.008, seg=40)
     for i in range(4):
-        m.rbox(-0.105 + i * 0.03, yb + 0.12, zfront, 0.022, 0.012, 0.012, 0.003, "alu", seg=2)
-    m.rbox(-0.06, yb + 0.07, zfront, 0.10, 0.010, 0.012, 0.003, "alu", seg=2)
+        m.rbox(-0.105 + i * 0.03, yb + 0.12, zfront, 0.022, 0.014, 0.012, 0.001, "st_silber", seg=1)
+    m.rbox(-0.06, yb + 0.07, zfront, 0.10, 0.014, 0.012, 0.001, "st_silber", seg=1)
+    m.anim["matprops"] = {"st_silber": {"metallic": 0.0, "smooth": 0.12, "color": [0.80, 0.80, 0.82]}}
     m.dome([-0.115, yb + 0.04, zfront], Z, 0.004, 0.002, "led_blau", seg=12)
     m.material_anim("led_blau", type="steady", min=0.35, max=1.0, trigger="play")   # leuchtet einfach (spart Log/Netzwerk)
     for sx in (-0.30, 0.30):
@@ -663,6 +668,9 @@ def stereo_alt():
 
 
 # ----------------------------------------------------------------------
+mat("ra_rahmen", "kunststoff_weiss", 0.6, shine=0.1)     # Radio alt: Skalenrahmen, mattes Silbergrau ohne Koernung (Farbton per matprops)
+
+
 def radio_alt():
     m = Mesh()
     W, H, D = 0.56, 0.40, 0.24
@@ -681,14 +689,25 @@ def radio_alt():
     # Glasskala (kleiner, innerhalb der Zierleiste), leuchtet bei Musik dauerhaft
     sw, sh, sy = 0.30, 0.055, 0.335
     m.panel(0, sy, F + 0.006, sw, sh, "skala_breit")
-    fr = 0.010
-    for (x, y, w, h) in ((0, sy + sh / 2, sw + 2 * fr, fr), (0, sy - sh / 2 - fr, sw + 2 * fr, fr),
-                         (-sw / 2 - fr / 2, sy - sh / 2, fr, sh), (sw / 2 + fr / 2, sy - sh / 2, fr, sh)):
-        m.rbox(x, y, F + 0.006, w, h, 0.012, 0.004, "chrom", seg=2)
+    # Rahmen aus EINEM Stueck, Ecken auf Gehrung, je Seite nur eine breite, nach innen geneigte matte Flaeche:
+    # keine gerundeten Glanzkanten, keine Stoesse, keine koernige Metallstruktur -> nichts, was beim Bewegen flimmert
+    fr, ein = 0.012, 0.002                          # Breite; greift 2 mm ueber die Skala
+    def ecken(dx, z):
+        a_, b_ = sw / 2 + dx, sh / 2 + dx
+        return [np.array(q) for q in ([-a_, sy - b_, z], [a_, sy - b_, z], [a_, sy + b_, z], [-a_, sy + b_, z])]
+    R0, R1, R2 = ecken(fr, F - 0.002), ecken(fr, F + 0.012), ecken(-ein, F + 0.005)
+    for i in range(4):
+        j = (i + 1) % 4
+        for A_, B_ in ((R0, R1), (R1, R2)):
+            q = [A_[i], A_[j], B_[j], B_[i]]
+            nf = np.cross(q[1] - q[0], q[3] - q[0]); nf = nf / np.linalg.norm(nf)
+            L_ = float(np.linalg.norm(q[1] - q[0])) / 0.6
+            m.quad("ra_rahmen", *q, nf, [[0, 0], [L_, 0], [L_, 0.02], [0, 0.02]])
+    m.anim["matprops"] = {"ra_rahmen": {"metallic": 0.0, "smooth": 0.12, "color": [0.80, 0.80, 0.82]}}
     m.material_anim("skala_breit", type="steady", min=0.45, max=0.9, trigger="play")
     # Magisches Auge rechts neben der Skala
     m.lathe([0.198, sy, F], Z, [(0.02, 0), (0.02, 0.008), (0.017, 0.012), (0.0, 0.013)],
-            ["chrom", "chrom", "radio_auge"], seg=28, decal=0.017)
+            ["ra_rahmen", "ra_rahmen", "radio_auge"], seg=28, decal=0.017)
     m.material_anim("radio_auge", type="steady", min=0.35, max=1.0, trigger="play")   # leuchtet einfach (spart Log/Netzwerk)
     # Messing-Stationsanzeiger links (Gegenstueck zum Auge)
     m.lathe([-0.198, sy, F], Z, [(0.016, 0), (0.016, 0.006), (0.012, 0.009), (0.0, 0.010)], "messing", seg=24)
@@ -1122,8 +1141,8 @@ def _pfeife(m, x, z, y0, L, r, mat="og_zinn"):
     Teil der Rohroberflaeche: ein Ring mit Labium-Textur direkt ueber dem Fuss (keine aufgesetzte Flaeche)."""
     foot = min(0.24, L * 0.2)
     if mat != "ko_zinn":
-        m.lathe([x, y0, z], Y, [(0.0, 0.0), (r * 0.15, 0.0), (r * 0.94, foot), (r, foot + 0.008), (r, L), (r * 0.88, L), (r * 0.88, L - 0.012)],
-                [mat, mat, mat, mat, "og_dunkel", "og_dunkel"], seg=18)
+        m.lathe([x, y0, z], Y, [(0.0, 0.0), (r * 0.15, 0.0), (r * 0.94, foot), (r, foot + 0.008), (r, L), (r * 0.88, L), (r * 0.88, L - 0.012), (0.0, L - 0.012)],
+                [mat, mat, mat, mat, "og_dunkel", "og_dunkel", "og_dunkel"], seg=18)
         return
     # Echter Pfeifenmund: vorn ein Ausschnitt (Mundspalt) im Rohr; Unter- und Oberlabium sind flachgedrueckte,
     # spitz zulaufende Flaechen (Unterlabium nach unten, Oberlabium nach oben). Dahinter eine dunkle Kernflaeche,
@@ -1160,11 +1179,23 @@ def _pfeife(m, x, z, y0, L, r, mat="og_zinn"):
             m.quad(mat, p00, p10, p11, p01, [n00, n10, n11, n01],
                    [[t0 * r / tile, ya_ / tile], [t1 * r / tile, ya_ / tile], [t1 * r / tile, yb2 / tile], [t0 * r / tile, yb2 / tile]])
     # dunkles Inneres hinter dem Spalt: geschlossene, nach innen gerichtete Dose (man sieht nicht durch das Rohr)
-    # (Radius 0.78 r: knapp hinter der Mundebene cos(37.5) r = 0.793 r, damit nichts durch die flachen Labien sticht)
+    # Querschnitt wie das Rohr am Mund (vorn flach, 0.985-fach): liegt ringsum an, auch schraeg gesehen bleibt kein Schlitz
     yk0, yk1 = ym0 - r * 0.1, ym1 + r * 0.1
-    m.lathe([x, y0, z], Y, [(0.0, yk1), (r * 0.78, yk1), (r * 0.78, yk0), (0.0, yk0)], "og_dunkel", seg=seg)
-    m.lathe([x, y0 + ye, z], Y, [(r, 0.0), (r, L - ye), (r * 0.88, L - ye), (r * 0.88, L - ye - 0.012)],
-            [mat, "og_dunkel", "og_dunkel"], seg=seg)
+    def innen(t):
+        ph = t - math.pi
+        return x + 0.985 * r * math.sin(ph), z + 0.985 * r * (math.cos(al) if abs(ph) < al - 1e-9 else math.cos(ph))
+    uv3 = [[0, 0], [1, 0], [1, 1]]
+    for k in range(seg):
+        t0, t1 = 2 * math.pi * k / seg, 2 * math.pi * (k + 1) / seg
+        (ax, az), (bx, bz) = innen(t0), innen(t1)
+        for yy, ny in ((yk0, 1.0), (yk1, -1.0)):                # Boden (sichtbar von oben) und Decke (von unten)
+            m.add("og_dunkel", [[x, y0 + yy, z], [ax, y0 + yy, az], [bx, y0 + yy, bz]], [0.0, ny, 0.0], uv3)
+        if abs((t0 + t1) / 2 - math.pi) > al:                    # Wand, nach innen gerichtet
+            n0 = geo._norm(np.array([x - ax, 0.0, z - az])); n1 = geo._norm(np.array([x - bx, 0.0, z - bz]))
+            m.quad("og_dunkel", [bx, y0 + yk0, bz], [ax, y0 + yk0, az], [ax, y0 + yk1, az], [bx, y0 + yk1, bz], [n1, n0, n0, n1],
+                   [[0, 0], [1, 0], [1, 1], [0, 1]])
+    m.lathe([x, y0 + ye, z], Y, [(r, 0.0), (r, L - ye), (r * 0.88, L - ye), (r * 0.88, L - ye - 0.012), (0.0, L - ye - 0.012)],
+            [mat, "og_dunkel", "og_dunkel", "og_dunkel"], seg=seg)      # oben dunkel geschlossen (von der Empore kein Durchblick)
 
 
 def _fiale(m, x, y, z, s=0.07):
@@ -1352,7 +1383,7 @@ def kabinettorgel(NK=29, holz=False):
         cx = sx * 0.765                       # Seitenkasten schmal (0.58 .. 0.95), damit das Manual breit sein kann
         zs0, zs1 = zB - 0.005, 0.040                                        # Sockel reicht vorn bis vor die Saeulen
         m.rbox(cx, 0.0, (zs0 + zs1) / 2, 0.41, 0.09, zs1 - zs0, 0.01, "su_holz", seg=1)
-        m.sweep_rect(cx, 0.09, (zB + 0.038) / 2, 0.39, 0.038 - zB, 0.003, _profil_kante(0.012, 0.006), "su_gold")   # Goldrand laeuft um die Saeulen
+        m.sweep_rect(cx, 0.09, (zB + 0.038) / 2, 0.39, 0.038 - zB, 0.006, _profil_kante(0.012, 0.006) + [(-0.005, 0.012), (-0.005, -0.002)], "su_gold")   # Goldrand laeuft um die Saeulen
         m.rbox(cx, 0.09, zB / 2, 0.37, 1.06, -zB, 0.004, "su_holz", seg=1)                         # Seitenkorpus
         # Zwei Holzsaeulen (aussen und neben den Registern), dazwischen eine goldene Blume
         _goldblume(m, sx * 0.82, 0.63, 0.0, 0.034)
@@ -1360,10 +1391,10 @@ def kabinettorgel(NK=29, holz=False):
             cx_, cz_ = sx * cxs, 0.002          # Saeule halb im Korpus, Sockel vorn buendig mit der Ablage darueber
             m.rbox(cx_, 0.09, cz_, 0.068, 0.04, 0.066, 0.005, "su_holz", seg=1)                    # Saeulenfuss auf dem Sockel
             m.lathe([cx_, 0.13, cz_], Y, [(0.032, 0.0), (0.032, 0.010), (0.027, 0.019), (0.029, 0.025), (0.024, 0.033)], "su_holz", seg=28)
-            m.lathe([cx_, 0.168, cz_], Y, [(0.024, 0.0), (0.022, 0.82), (0.023, 0.872)], "su_holz", seg=28)    # Schaft
+            m.lathe([cx_, 0.168, cz_], Y, [(0.0232, -0.008), (0.024, 0.0), (0.022, 0.82), (0.023, 0.872)], "su_holz", seg=28)    # Schaft
             m.lathe([cx_, 0.995, cz_], Y, [(0.023, 0.0), (0.028, 0.005), (0.023, 0.010)], "su_holz", seg=28)
             m.lathe([cx_, 1.040, cz_], Y, [(0.023, 0.0), (0.026, 0.025), (0.034, 0.05), (0.034, 0.058), (0.0, 0.058)], "su_holz", seg=28)
-            m.lathe([cx_, 1.072, cz_], Y, [(0.032, 0.0), (0.037, 0.004), (0.032, 0.008)], "su_gold", seg=28)
+            m.lathe([cx_, 1.072, cz_], Y, [(0.026, 0.0), (0.032, 0.0), (0.037, 0.004), (0.032, 0.008), (0.029, 0.008)], "su_gold", seg=28)
             m.rbox(cx_, 1.098, cz_, 0.079, 0.052, 0.07, 0.005, "su_holz", seg=1)                 # Deckplatte bis unter die Ablage (1.15); aussen 2.5 mm ueber die Korpusseite (sonst deckungsgleich -> Flackern)
         # Registerzuege innen am Korpus (2 Spalten x 4)
         for col in range(2):
@@ -1428,29 +1459,34 @@ def kabinettorgel(NK=29, holz=False):
     # Kaempfergesims (Seiten) mit Goldwulst
     for sx in (-1, 1):
         m.rbox(sx * 0.775, 1.15, zB / 2 + 0.01, 0.42, 0.06, -zB + 0.06, 0.01, "su_holz", seg=2)
-        m.sweep_rect(sx * 0.775, 1.15, zB / 2 + 0.01, 0.42, -zB + 0.06, 0.003, _profil_kante(0.010, 0.006), "su_gold")
+        m.sweep_rect(sx * 0.775, 1.162, zB / 2 + 0.01, 0.42, -zB + 0.06, 0.003, _profil_kante(0.010, 0.006), "su_gold")
     # ================= Fries mit Intarsien, Notenpult davor
     yf0, yf1, zf = 1.21, 1.42, -0.10
     m.rbox(0, 1.15, (zB + zf) / 2, 1.86, yf1 - 1.15, zf - zB, 0.006, "su_holz", seg=1)
     for cx in (-0.62, 0.62):
         _goldblume(m, cx, 1.32, zf, 0.026)
-    m.sweep_rect(0, yf1, (zB + zf) / 2, 1.86, zf - zB, 0.004, _profil_kante(0.03, 0.022), "su_holz")
-    m.sweep_rect(0, yf1 + 0.03, (zB + zf) / 2, 1.86, zf - zB, 0.004, _profil_kante(0.012, 0.03), "su_gold")
+    # Profil beginnt 10 mm unter der Oberkante an der senkrechten Flaeche (oben ist die Kante gerundet -> sonst Spalt)
+    m.sweep_rect(0, yf1 - 0.010, (zB + zf) / 2, 1.86, zf - zB, 0.004, _profil_kante(0.040, 0.022), "su_holz")
+    # Goldleiste rundum geschlossen: oben 4 mm nach innen und dort senkrecht bis in die Deckplatte (sonst sieht man flach
+    # von der Seite durch die offene Innenseite)
+    m.sweep_rect(0, yf1 + 0.03, (zB + zf) / 2, 1.86, zf - zB, 0.007, _profil_kante(0.012, 0.03) + [(-0.005, 0.012), (-0.005, 0.004)], "su_gold")
     with m.xform((1, 0, 0), -10, pivot=(0, 1.00, 0.0), move=(0, 0, 0.04)):
         m.rbox(0, 1.00, -0.06, 0.40, 0.32, 0.014, 0.004, "su_holz", seg=1)
         m.rbox(0, 1.00, -0.035, 0.42, 0.02, 0.04, 0.004, "su_gold", seg=1)
         # geschlossenes Notenbuch (Ledereinband, drei Noten auf dem Deckel)
         m.rbox(0, 1.021, -0.0495, 0.21, 0.27, 0.004, 0.0012, "og_buchleder", front="og_buch", seg=1)    # duennes Notenheft, rundum rot
+    # Deckplatte: schliesst die hohlen Zierprofile oben und seitlich (greift 5 mm in die Profile, liegt 2.5 mm unter dem Goldrand)
+    m.rbox(0, yf1 - 0.012, (zB + zf) / 2, 1.87, 0.0515, zf - zB + 0.01, 0.001, "su_holz", seg=1)
     # ================= Oberbau
     yb = yf1 + 0.042                        # Oberkante Gesims
     yp = yb + 0.03                          # Pfeifenfuesse
     zp = -0.20                              # Pfeifenebene
     def wand(x0, x1, ya, yb_):
-        m.extrude_front([(x0, yb), (x1, yb), (x1, yb_), (x0, ya)], zB + 0.02, zp - 0.05, "su_holz", "su_holz")
+        m.extrude_front([(x0, yb - 0.012), (x1, yb - 0.012), (x1, yb_), (x0, ya)], zB + 0.02, zp - 0.05, "su_holz", "su_holz")
     # Mittelturm (rund, ragt vor)
     Rt, ztc = 0.17, zp
     m.lathe([0, yb - 0.10, ztc], Y, [(0.0, 0.0), (0.06, 0.0), (0.10, 0.03), (Rt + 0.02, 0.08), (Rt + 0.05, 0.10), (Rt + 0.05, 0.13), (0.0, 0.13)], "su_holz", seg=40)
-    m.lathe([0, yb + 0.025, ztc], Y, [(Rt + 0.05, 0.0), (Rt + 0.065, 0.006), (Rt + 0.05, 0.012)], "su_gold", seg=40)
+    m.lathe([0, yb + 0.025, ztc], Y, [(Rt + 0.05, 0.0), (Rt + 0.065, 0.006), (Rt + 0.05, 0.012), (Rt + 0.044, 0.012), (Rt + 0.044, 0.002)], "su_gold", seg=40)   # innen geschlossen
     for i in range(7):
         a = math.pi * i / 6
         x, z = Rt * 0.82 * math.cos(a), ztc + Rt * 0.82 * math.sin(a)
@@ -1467,6 +1503,7 @@ def kabinettorgel(NK=29, holz=False):
         Ls = [0.98 - i * 0.05 for i in range(7)]
         for x, L in zip(xs_, Ls):
             _pfeife(m, x, zp, yp, L, 0.024, "ko_zinn")
+        m.rbox(sx * 0.42, yb - 0.012, zp - 0.026, 0.36, 0.046, 0.068, 0.003, "su_holz", seg=1)   # Pfeifenstock: darauf stehen die Pfeifen
         yg = yp + 1.08
         a_, b_ = sorted((sx * 0.24, sx * 0.60))
         wand(a_, b_, yg + 0.06, yg + 0.06)
@@ -1483,6 +1520,8 @@ def kabinettorgel(NK=29, holz=False):
         else:
             m.quad_raw("og_schleier", [xo, ybo, zs], [xi, ybi, zs], [xi, yt_, zs], [xo, yt_, zs], [[0.0, 0.0], [1.0, vi], [1.0, 1.0], [0.0, 1.0]])
         m.tube_path([[xi, ybi, zs + 0.004], [xo, ybo, zs + 0.004]], 0.006, "su_gold", closed=False, seg=6)
+        for e_ in ([xi, ybi, zs + 0.004], [xo, ybo, zs + 0.004]):          # runde Enden (sonst offenes Roehrchen)
+            m.sphere(e_, 0.0075, "su_gold", 8)
         # Spitzturm aussen: drei Pfeifen im Dreieck
         tx = sx * 0.74
         m.lathe([tx, yb - 0.06, zp], Y, [(0.0, 0.0), (0.03, 0.0), (0.09, 0.05), (0.13, 0.09), (0.0, 0.09)], "su_holz", seg=24)
@@ -1497,7 +1536,7 @@ def kabinettorgel(NK=29, holz=False):
         # Lisenen mit goldenen Kapitellen
         for px in (0.24, 0.60, 0.88):
             top = {0.24: ytc, 0.60: ytt, 0.88: ytt}[px]
-            m.rbox(sx * px, yb, zp - 0.02, 0.05, top - yb - 0.010, 0.07, 0.006, "su_holz", seg=1)   # endet im Kapitell
+            m.rbox(sx * px, yb - 0.012, zp - 0.02, 0.05, top - yb + 0.002, 0.07, 0.006, "su_holz", seg=1)   # endet im Kapitell
             m.rbox(sx * px, top - 0.054, zp - 0.02, 0.065, 0.050, 0.085, 0.008, "su_gold", seg=1)   # 4 mm unter dem Gesims: keine gemeinsame Flaeche
             m.rbox(sx * px, yb, zp + 0.016, 0.012, top - yb - 0.06, 0.004, 0.002, "su_gold", seg=1)
     # Altmodische Notenleuchte (Messing) ueber dem Notenpult: leuchtet bei Musik warm auf Noten, Tasten und Front
@@ -1545,6 +1584,284 @@ def _mit_holz027(fn, ziel="wz_holz"):
     return build
 
 
+mat("dk_spiegel", "metall_061", 0.15, shine=1.0)       # Spiegelplaettchen der Discokugel (hell, glaenzend)
+mat("dk_spiegel2", "alu_dunkel", 0.15, shine=1.0)      # etwas dunklere Plaettchen (spiegeln anders)
+mat("dk_funkel", "metall_061", 0.15, glow=True, shine=1.0)   # funkelnde Plaettchen: leuchten im Takt in der aktiven Farbe
+mat("dk_innen", "kunststoff_schwarz", 0.5, shine=0.0)  # Innenseite der Huelle (nur Schattenwurf)
+
+
+mat("dk_glut", "kunststoff_schwarz", 0.5, glow=True)    # Innenseite: leuchtet beim Spielen durch die Loecher
+
+
+def discokugel():
+    """Discokugel (0,5 m) an der Decke: runde Montageplatte, kurze Stange, Spiegelkugel.
+    Gelochte Huelle, innen drei farbige Lichter (Rot, Gruen, Blau) MIT Schatten, leicht versetzt: jede Farbe wirft ihr
+    eigenes Punktmuster auf Boden, Waende und Decke. Die Huelle dreht sich beim Spielen (Punkte wandern).
+    Helligkeit und Farbwechsel steuert die Lichtshow des Plugins (Takt / Lautstaerke).
+    Ursprung = Deckenunterseite (y=0), das Modell haengt nach unten."""
+    m = Mesh()
+    R = 0.25
+    cy = -0.03 - 0.14 - R
+    m.lathe([0, -0.03, 0], Y, [(0.0, 0.0), (0.07, 0.0), (0.075, 0.004), (0.075, 0.026), (0.07, 0.03), (0.0, 0.03)], "chrom", seg=24)
+    for k in range(3):                                              # drei Schrauben in der Platte
+        a = math.radians(30 + 120 * k)
+        m.cyl_axis([0.05 * math.cos(a), -0.0335, 0.05 * math.sin(a)], Y, 0.006, 0.0035, "alu_dunkel", "alu_dunkel", seg=6)
+    m.cyl_axis([0, cy + R - 0.01, 0], Y, 0.008, 0.14 + 0.01, "chrom", "chrom", seg=12)
+    m.cyl_axis([0, cy + R - 0.012, 0], Y, 0.02, 0.014, "chrom", "chrom", seg=16)   # Kappe oben auf der Kugel
+    NB, NL = 16, 32
+    def pt(i, j, r):
+        th = math.pi * i / NB; ph = 2 * math.pi * j / NL
+        return [r * math.sin(th) * math.cos(ph), cy - r * math.cos(th), r * math.sin(th) * math.sin(ph)]
+    def lerp(a, b, f): return [a[k] + (b[k] - a[k]) * f for k in range(3)]
+    def q(mat, a, b, c, d):
+        v = [a, b, c, d]
+        for s in range(4):
+            w = v[s:] + v[:s]
+            e1 = [w[1][k] - w[0][k] for k in range(3)]; e2 = [w[3][k] - w[0][k] for k in range(3)]
+            cr = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]]
+            if sum(x * x for x in cr) > 1e-14:
+                m.quad_raw(mat, *w)
+                return
+    Ri = R - 0.006
+    with m.group("dk_kugel", type="rotate", axis=[0, 1, 0], pivot=[0, cy, 0], deg_per_s=18, trigger="play"):
+        for i in range(NB):
+            for j in range(NL):
+                o = [pt(i, j, R), pt(i, j + 1, R), pt(i + 1, j + 1, R), pt(i + 1, j, R)]
+                n_ = [pt(i, j, Ri), pt(i, j + 1, Ri), pt(i + 1, j + 1, Ri), pt(i + 1, j, Ri)]
+                hole = 1 <= i <= NB - 2 and (i * 5 + j * 2) % 3 == 0
+                if not hole:
+                    q("dk_spiegel", o[0], o[3], o[2], o[1])
+                    q("dk_glut", n_[0], n_[1], n_[2], n_[3])
+                    continue
+                c_o = [sum(v[k] for v in o) / 4 for k in range(3)]
+                c_i = [sum(v[k] for v in n_) / 4 for k in range(3)]
+                f = 0.42                                            # Mittelweg: Punkte gross genug fuer scharfe Kanten
+                oi = [lerp(c_o, v, f) for v in o]
+                ii = [lerp(c_i, v, f) for v in n_]
+                for a in range(4):
+                    b = (a + 1) % 4
+                    q("dk_spiegel", o[a], oi[a], oi[b], o[b])
+                    q("dk_glut", n_[a], n_[b], ii[b], ii[a])
+                    q("dk_innen", oi[a], oi[b], ii[b], ii[a])
+                    q("dk_innen", oi[a], ii[a], ii[b], oi[b])
+    m.material_anim("dk_glut", type="steady", min=0.0, max=0.9, trigger="play")
+    L = []
+    for k, (col, inten) in enumerate((([1.0, 0.1, 0.1], 1800), ([0.1, 1.0, 0.15], 1800), ([0.25, 0.4, 1.0], 2600))):
+        a = math.radians(90 + 120 * k)
+        L.append({"type": "point", "pos": [0.04 * math.cos(a), cy, 0.04 * math.sin(a)], "color": col, "intensity": inten,
+                  "range": 18.0, "shadows": True, "shadowRes": 2048})
+    m.anim["lights"] = L
+    # Spiegel: Bautexturen des Spiels, einfarbig (Skalierung 0), voll metallisch und sehr glatt -> echte Spiegelwirkung
+    m.anim["matprops"] = {
+        "dk_spiegel": {"construction": 701, "scale": 0, "metallic": 1.0, "smooth": 0.96, "color": [1.0, 1.0, 1.0]},
+        "chrom": {"metallic": 1.0, "smooth": 0.85},
+    }
+    m.anim["disco"] = True
+    m.anim["ceiling"] = True
+    m.anim["colliders"] = [[0, (cy - R) / 2, 0, 2 * R + 0.04, -(cy - R) + 0.04, 2 * R + 0.04]]   # Mitte + Groesse: Decke bis Unterkante
+    return m
+
+mat("lk_schale", "kunststoff_weiss", 0.5, shine=0.3)     # Leuchtkugel: matte Huelle (Grau per Farbton)
+mat("lk_silber", "metall_061", 0.3, shine=0.9)            # Leuchtkugel silber: Bautextur 701 (wie Discokugel), weiss bemalt
+LK_FARBEN = [[1.0, 0.80, 0.52]]                           # warmes, helles Gluehen in allen Loechern
+for _k in range(len(LK_FARBEN)):
+    mat("lk_licht%d" % _k, "licht_voll", None, glow=True)
+
+
+def _fib(n):
+    """n moeglichst gleichmaessig verteilte Richtungen auf der Kugel (Fibonacci-Gitter)."""
+    ga = math.pi * (3 - math.sqrt(5))
+    out = []
+    for k in range(n):
+        y = 1 - 2 * (k + 0.5) / n
+        r = math.sqrt(max(0.0, 1 - y * y))
+        out.append(np.array([r * math.cos(ga * k), y, r * math.sin(ga * k)]))
+    return out
+
+
+def leuchtkugel(art="grau"):
+    """Leuchtkugel (0,5 m) an der Decke: gleiche Technik wie die Discokugel (drei farbige Lichter MIT Schatten
+    in einer gelochten Huelle), aber mit RUNDEN, ueberall GLEICH GROSSEN Loechern, in denen eine Leuchtscheibe sitzt.
+    Die Scheibe hat nur eine Aussenseite: fuer die Lichter innen ist sie eine Rueckseite und wirft keinen Schatten,
+    das Licht scheint hindurch, von aussen sieht man einen warm leuchtenden Punkt.
+    Lochmitten: Fibonacci-Gitter (gleichmaessig verteilt). Huelle: konvexe Huelle aus Lochkreisen + Fuellpunkten
+    (ein lueckenloses Netz, keine Ritzen fuer Streulicht). art: "grau", "dunkel" (weniger, groessere Loecher), "silber".
+    Ursprung = Deckenunterseite (y=0)."""
+    from scipy.spatial import ConvexHull
+    m = Mesh()
+    R = 0.25
+    cy = -0.03 - 0.14 - R
+    dunkel = art == "dunkel"
+    sm = "lk_silber" if art == "silber" else "lk_schale"
+    hm = "chrom" if art == "silber" else "lk_schale"
+    m.lathe([0, -0.03, 0], Y, [(0.0, 0.0), (0.07, 0.0), (0.075, 0.004), (0.075, 0.026), (0.07, 0.03), (0.0, 0.03)], hm, seg=24)
+    for k in range(3):
+        a = math.radians(30 + 120 * k)
+        m.cyl_axis([0.05 * math.cos(a), -0.0335, 0.05 * math.sin(a)], Y, 0.006, 0.0035, "alu_dunkel", "alu_dunkel", seg=6)
+    m.cyl_axis([0, cy + R - 0.01, 0], Y, 0.008, 0.14 + 0.01, hm, hm, seg=12)
+    m.cyl_axis([0, cy + R - 0.012, 0], Y, 0.02, 0.014, hm, hm, seg=16)
+    NH, RHO, K, NF = (60, 0.105, 20, 700) if dunkel else (190, 0.052, 14, 1100)
+    top = math.cos(0.42)                                   # oben um die Stange keine Loecher
+    holes = [d for d in _fib(NH) if d[1] < top]
+    Ri = R - 0.006
+    C = np.array([0.0, cy, 0.0])
+    pts, owner = [], []
+    rings = []
+    for h, d in enumerate(holes):
+        a0 = np.array([0.0, 1.0, 0.0]) if abs(d[1]) < 0.9 else np.array([1.0, 0.0, 0.0])
+        E = np.cross(a0, d); E /= np.linalg.norm(E)
+        V = np.cross(d, E)
+        ring = []
+        for k in range(K):
+            a = 2 * math.pi * k / K
+            q = d + math.tan(RHO) * (math.cos(a) * E + math.sin(a) * V)
+            q /= np.linalg.norm(q)
+            ring.append(len(pts)); pts.append(q); owner.append(h)
+        rings.append(ring)
+    lim = math.cos(RHO * 1.45)
+    for f in _fib(NF):
+        if all(np.dot(f, d) < lim for d in holes):
+            pts.append(f); owner.append(-1)
+    P = np.array(pts)
+    hull = ConvexHull(P)
+    inside = 0
+    with m.group("dk_kugel", type="rotate", axis=[0, 1, 0], pivot=[0, cy, 0], deg_per_s=18, trigger="play"):
+        for tri_ in hull.simplices:
+            o = [owner[i] for i in tri_]
+            if o[0] >= 0 and o[0] == o[1] == o[2]:
+                inside += 1                                # liegt im Lochkreis -> offen
+                continue
+            ds = [P[i] for i in tri_]
+            m.add(sm, [C + R * x for x in ds], ds, [[0, 0], [1, 0], [1, 1]])
+            m.add("dk_glut", [C + Ri * x for x in ds], [-x for x in ds], [[0, 0], [1, 0], [1, 1]])
+        for h, d in enumerate(holes):
+            ring = rings[h]
+            pc = C + (R - 0.002) * d
+            for k in range(K):
+                qa, qb = P[ring[k]], P[ring[(k + 1) % K]]
+                na = qa - d * np.dot(qa, d); nb = qb - d * np.dot(qb, d)
+                na /= np.linalg.norm(na); nb /= np.linalg.norm(nb)
+                pa_o, pb_o, pa_i, pb_i = C + R * qa, C + R * qb, C + Ri * qa, C + Ri * qb
+                uv = [[0, 0], [1, 0], [1, 1], [0, 1]]
+                m.quad("dk_innen", pa_o, pb_o, pb_i, pa_i, [-na, -nb, -nb, -na], uv)   # Lochwand beidseitig (Schatten)
+                m.quad("dk_innen", pa_o, pb_o, pb_i, pa_i, [na, nb, nb, na], uv)
+                m.add("lk_licht0", [pc, C + (R - 0.002) * qa, C + (R - 0.002) * qb], [d, qa, qb], [[0, 0], [1, 0], [1, 1]])
+    assert inside == len(holes) * (K - 2), (inside, len(holes) * (K - 2))   # jedes Loch sauber offen
+    for k, c in enumerate(LK_FARBEN):
+        m.material_anim("lk_licht%d" % k, type="steady", min=0.04, max=1.0, colors=[c], trigger="play")
+    m.material_anim("dk_glut", type="steady", min=0.0, max=0.9, trigger="play")
+    L = []
+    for k, (col, inten) in enumerate((([1.0, 0.1, 0.1], 1800), ([0.1, 1.0, 0.15], 1800), ([0.25, 0.4, 1.0], 2600))):
+        a = math.radians(90 + 120 * k)
+        L.append({"type": "point", "pos": [0.04 * math.cos(a), cy, 0.04 * math.sin(a)], "color": col, "intensity": inten,
+                  "range": 18.0, "shadows": True, "shadowRes": 2048})
+    m.anim["lights"] = L
+    if art == "silber":
+        m.anim["matprops"] = {"lk_silber": {"construction": 701, "scale": 0, "metallic": 1.0, "smooth": 0.96, "color": [1.0, 1.0, 1.0]},
+                              "chrom": {"metallic": 1.0, "smooth": 0.85}}
+    else:
+        m.anim["matprops"] = {"lk_schale": {"color": [0.10, 0.10, 0.11] if dunkel else [0.42, 0.42, 0.44],
+                                            "smooth": 0.3 if dunkel else 0.35}}
+    m.anim["disco"] = True
+    m.anim["ceiling"] = True
+    m.anim["colliders"] = [[0, (cy - R) / 2, 0, 2 * R + 0.04, -(cy - R) + 0.04, 2 * R + 0.04]]   # Mitte + Groesse: Decke bis Unterkante
+    m.anim["holes"] = len(holes)
+    return m
+
+mat("sp_gehaeuse", "kunststoff_schwarz", 0.5, shine=0.45)     # Strahler: schwarz lackiertes Gehaeuse
+mat("sp_linse", "metall_061", 0.3, glow=True)                  # Linse: leuchtet beim Spielen
+
+
+def strahler(decke=False, wand=False):
+    """Buehnenstrahler (Fresnel) mit U-Buegel und vier Klappen. Der Kopf ist im Buegel neigbar (Neigung je Anlage).
+    Spotlicht mit rundem Kegel (Winkel je Anlage einstellbar), Farbe und Helligkeit steuert die Lichtshow.
+    Boden: Buegel steht auf einer Fussplatte. decke=True: haengt an der Decke (Ursprung = Deckenunterseite).
+    wand=True: Buegel an einer Wandplatte (Rueckseite bei z = 0), ragt waagrecht heraus, Kopf davor."""
+    m = Mesh()
+    S = -1.0 if decke else 1.0
+    PY = 0.27                                    # Laenge des Buegels bis zur Kippachse
+    HR, HL = 0.10, 0.34
+    AX = HR + 0.035                              # Abstand der Buegelarme von der Mitte
+    def lager(x, sx, hy, hz):
+        """Kippachse: Rundstange vom Leuchtkoerper durch den Buegelarm, aussen ein rundum geschlossener Drehknopf."""
+        m.cyl_axis([sx * 0.085, hy, hz], [sx, 0, 0], 0.013, AX - 0.085, "st_silber", "st_silber", seg=20, bottom="st_silber")
+        m.cyl_axis([sx * (HR - 0.004), hy, hz], [sx, 0, 0], 0.026, 0.012, "sp_gehaeuse", "sp_gehaeuse", seg=24, bottom="sp_gehaeuse")  # Flansch am Kopf
+        m.cyl_axis([x + sx * 0.003, hy, hz], [sx, 0, 0], 0.024, 0.026, "st_silber", "st_silber", seg=24, bottom="st_silber", fillet=0.004)
+    UE = 0.032                                   # Buegelarme reichen ueber die Achse hinaus (Knopf sitzt ganz auf dem Arm)
+    if wand:
+        hy, hz = 0.0, PY                         # Kippachse vor der Wand
+        m.rbox(0, -0.08, 0.006, 0.30, 0.16, 0.012, 0.003, "sp_gehaeuse", seg=1)          # Wandplatte
+        for sx in (-1, 1):
+            x = sx * AX
+            m.rbox(x, -0.030, (0.012 + PY + UE) / 2, 0.014, 0.06, PY + UE - 0.012, 0.002, "sp_gehaeuse", seg=1)
+            lager(x, sx, hy, hz)
+        m.rbox(0, -0.025, 0.018, 2 * AX + 0.014, 0.05, 0.012, 0.002, "sp_gehaeuse", seg=1)
+    else:
+        hy, hz = S * PY, 0.0
+        m.rbox(0, 0.0 if not decke else -0.012, 0, 0.30, 0.012, 0.16, 0.003, "sp_gehaeuse", seg=1)
+        for sx in (-1, 1):
+            x = sx * AX
+            y0, y1 = (0.006, PY + UE) if not decke else (-PY - UE, -0.006)
+            m.rbox(x, y0, 0, 0.014, y1 - y0, 0.06, 0.002, "sp_gehaeuse", seg=1)
+            lager(x, sx, hy, hz)
+        m.rbox(0, (0.006 if not decke else -0.018), 0, 2 * AX + 0.014, 0.012, 0.05, 0.002, "sp_gehaeuse", seg=1)
+    with m.group("sp_kopf", type="tilt", axis=[-1, 0, 0], pivot=[0, hy, hz]):   # + = Kopf nach oben
+        z0 = hz - HL * 0.45
+        m.cyl_axis([0, hy, z0], [0, 0, 1], HR, HL, "sp_gehaeuse", "sp_gehaeuse", seg=28, fillet=0.01, bottom="sp_gehaeuse")
+        m.cyl_axis([0, hy, z0 - 0.03], [0, 0, 1], HR * 0.8, 0.0305, "sp_gehaeuse", "sp_gehaeuse", seg=24, bottom="sp_gehaeuse")
+        ze = z0 + HL
+        m.cyl_axis([0, hy, ze - 0.001], [0, 0, 1], HR * 1.06, 0.021, "sp_gehaeuse", "sp_gehaeuse", seg=28, bottom="sp_gehaeuse")
+        m.lathe([0, hy, ze + 0.0255], [0, 0, 1], [(HR * 0.84, -0.006), (HR * 0.82, 0.0), (0.0, 0.0)], "sp_linse", seg=28)   # 5.5 mm vor dem Ring
+        for k in range(4):                       # Kuehlrippen oben: alle gleich hoch, reichen tief in den Zylinder (fest verbunden)
+            zr = z0 + 0.07 + k * 0.05
+            ya, yb = hy + S * 0.068, hy + S * (HR + 0.016)          # 0.068: auch an den Rippenkanten (x = 0,05) im Zylinder
+            m.rbox(0, min(ya, yb), zr, 0.10, abs(yb - ya), 0.014, 0.002, "sp_gehaeuse", seg=1)
+        zf = ze + 0.032                          # Scharniere vorn auf dem Klappenrahmen
+        # Klappenrahmen: quadratischer Rahmen vorn am Leuchtkoerper, an dem die vier Klappen in Scharnieren haengen
+        ho, hi_ = HR * 1.12, HR * 0.90
+        bw = ho - hi_
+        for sx_, sy_, w_, h_ in ((0, 1, 2 * ho, bw), (0, -1, 2 * ho, bw), (1, 0, bw, 2 * hi_), (-1, 0, bw, 2 * hi_)):
+            cx_ = sx_ * (hi_ + bw / 2)
+            cyc = hy + sy_ * (hi_ + bw / 2)
+            m.rbox(cx_, cyc - h_ / 2, ze + 0.011, w_, h_, 0.042, 0.002, "sp_gehaeuse", seg=1)   # Vorderseite 12 mm vor dem Ring (lag vorher genau in dessen Ebene -> Flackern)
+        m.rbox(0, hy - ho + 0.004, ze + 0.0095, 2 * ho - 0.008, 2 * ho - 0.008, 0.010, 0.002, "sp_gehaeuse", seg=1)   # Rueckplatte: schliesst die vier Ecken zwischen Ring und Rahmen
+        for sgn in (1, -1):                      # Scharnierstangen oben/unten und links/rechts
+            m.cyl_axis([-HR * 1.0, hy + sgn * HR * 1.08, zf], [1, 0, 0], 0.006, 2 * HR, "sp_gehaeuse", "sp_gehaeuse", seg=8)
+            m.cyl_axis([sgn * HR * 1.08, hy - HR * 1.0, zf], [0, 1, 0], 0.006, 2 * HR, "sp_gehaeuse", "sp_gehaeuse", seg=8)
+        L = 0.13
+        for ang, (ax, piv, size) in (
+                (-35, ([1, 0, 0], [0, hy + S * HR * 1.08, zf], (2 * HR * 1.08, 0.003, L))),   # oben: nach aussen
+                (35, ([1, 0, 0], [0, hy - S * HR * 1.08, zf], (2 * HR * 1.08, 0.003, L))),    # unten
+                (30, ([0, 1, 0], [HR * 1.08, hy, zf], (0.003, 2 * HR * 1.08, L))),            # rechts
+                (-30, ([0, 1, 0], [-HR * 1.08, hy, zf], (0.003, 2 * HR * 1.08, L)))):         # links
+            with m.xform(ax, ang * (S if ax[0] else 1), pivot=piv):
+                w, h, d = size
+                m.rbox(piv[0], piv[1] - h / 2, piv[2] + d / 2, w, h, d, 0.001, "sp_gehaeuse", seg=1)
+    m.material_anim("sp_linse", type="steady", min=0.3, max=0.9, trigger="play")   # Linse: aus = abgedunkeltes Glas, beim Spielen hell
+    ze = hz - HL * 0.45 + HL
+    m.anim["lights"] = [{"type": "spot", "pos": [0.0, hy, ze + 0.045], "dir": [0.0, 0.0, 1.0], "angle": 30,
+                         "color": [1.0, 1.0, 1.0], "intensity": 900, "range": 25.0, "shadows": False, "follow": "sp_kopf"}]
+    m.anim["spotlight"] = True
+    m.anim["matprops"] = {"st_silber": {"metallic": 0.0, "smooth": 0.12, "color": [0.80, 0.80, 0.82]}}
+    if decke:
+        m.anim["defaultTilt"] = -45
+        m.anim["ceiling"] = True
+        m.anim["hidden"] = True                 # Varianten erscheinen nicht in der Geraeteliste (automatisch gewaehlt)
+        m.anim["floorVariant"] = "Strahler"
+        m.anim["colliders"] = [[0, -0.31, 0.06, 0.50, 0.62, 0.70]]   # Mitte + Groesse: Platte, Buegel und Kopf in jeder Neigung
+    elif wand:
+        m.anim["defaultTilt"] = -20
+        m.anim["wall"] = True
+        m.anim["hidden"] = True
+        m.anim["floorVariant"] = "Strahler"
+        m.anim["colliders"] = [[0, 0.0, 0.33, 0.50, 0.56, 0.66]]
+    else:
+        m.anim["defaultTilt"] = 20
+        m.anim["ceilingVariant"] = "Strahler Decke"
+        m.anim["wallVariant"] = "Strahler Wand"
+        m.anim["colliders"] = [[0, 0.31, 0.06, 0.50, 0.62, 0.70]]
+    return m
+
 MODELS = {
     "Stereoanlage": _mit_holz027(stereo_modern, "st_holz"),
     "PA-Anlage": pa_anlage,
@@ -1560,4 +1877,9 @@ MODELS = {
     "Spieluhr": spieluhr,
     "Orgel": kabinettorgel,
     "Orgel Holz": lambda: kabinettorgel(holz=True),
+    "Discokugel": discokugel,
+    "Leuchtkugel": lambda: leuchtkugel("silber"),            # 1.05: die silberne Variante (Varianten "grau"/"dunkel" bleiben im Generator)
+    "Strahler": strahler,
+    "Strahler Decke": lambda: strahler(decke=True),
+    "Strahler Wand": lambda: strahler(wand=True),
 }
